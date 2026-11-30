@@ -1242,7 +1242,7 @@ void TXP::editor_content::anim_frame_action_editor_content(bool enter,
                 }
 
                 // Detect whether cursor is over empty area on timeline.
-                bool is_hovering_over_timeline{
+                bool const is_hovering_over_timeline{
                     ImGui::IsWindowHovered() &&
                     ImGui::IsMouseHoveringRect(ImVec2(cr_timeline_min.x, cr_timeline_min.y + glm_max(0, s_sequencer_y_offset) + k_top_measuring_region_height + 2),
                                                ImVec2(cr_timeline_max.x, glm_min(cr_timeline_max.y, cr_timeline_min.y + s_sequencer_y_offset + k_top_measuring_region_height + 2 + (s_timeline_cell_size.y * k_num_timeline_rows)))) };
@@ -1462,10 +1462,111 @@ void TXP::editor_content::anim_frame_action_editor_content(bool enter,
                         is_hovering_over_timeline_region);
                 }
 
-                if (!is_hovering_over_timeline_region && on_lmb_press)
+                if (!is_hovering_over_timeline_region && on_lmb_press && !cur_shift_pressed)
                 {   // Deselect selected region(s).
                     s_reg_sel.sel_state = Region_selecting::UNSELECTED;
                     s_reg_sel.sel_regs.clear();
+                }
+
+                // Add selections with a box select.
+                static bool s_cur_making_box_select{ false };
+                static ImVec2 s_box_select_begin;
+                static ImVec2 s_box_select_end;
+
+                bool const is_hovering_over_timeline_outside_row_idx_bounds_is_ok{
+                    ImGui::IsWindowHovered() &&
+                    ImGui::IsMouseHoveringRect(
+                        ImVec2(cr_timeline_min.x,
+                               cr_timeline_min.y + k_top_measuring_region_height + 2),
+                        ImVec2(cr_timeline_max.x, cr_timeline_max.y))
+                };
+
+                if (is_hovering_over_timeline_outside_row_idx_bounds_is_ok &&
+                    !is_hovering_over_timeline_region && on_lmb_press)
+                {
+                    s_cur_making_box_select = true;
+                    s_box_select_begin = s_box_select_end = ImGui::GetIO().MousePos;
+
+                    // @NOTE: selecting is always additive and if shift isn't held then the
+                    //        selection will get removed earlier in the
+                    //        `s_reg_sel.sel_regs.clear();` line.
+                }
+
+                if (s_cur_making_box_select)
+                {
+                    s_box_select_end = ImGui::GetIO().MousePos;
+
+                    draw_list->AddRectFilled(
+                        s_box_select_begin,
+                        s_box_select_end,
+                        ImGui::ColorConvertFloat4ToU32(ImVec4(0.75, 0.75, 0.75, 0.2)));
+                    draw_list->AddRect(
+                        s_box_select_begin,
+                        s_box_select_end,
+                        ImGui::ColorConvertFloat4ToU32(ImVec4(0.75, 0.75, 0.75, 0.5)));
+
+                    if (on_lmb_release)
+                    {
+                        s_cur_making_box_select = false;
+
+                        // Convert selection to selected cells.
+                        ivec2s select_min;
+                        ivec2s select_max;
+                        {
+                            ImVec2 select_min_f{ s_box_select_begin };
+                            ImVec2 select_max_f{ s_box_select_end };
+
+                            select_min_f.x -= cr_timeline_min.x + s_sequencer_x_offset;
+                            select_max_f.x -= cr_timeline_min.x + s_sequencer_x_offset;
+                            select_min_f.y -= cr_timeline_min.y + s_sequencer_y_offset + k_top_measuring_region_height + 2;
+                            select_max_f.y -= cr_timeline_min.y + s_sequencer_y_offset + k_top_measuring_region_height + 2;
+
+                            select_min_f.x /= s_timeline_cell_size.x;
+                            select_max_f.x /= s_timeline_cell_size.x;
+                            select_min_f.y /= s_timeline_cell_size.y;
+                            select_max_f.y /= s_timeline_cell_size.y;
+
+                            select_min.x = glm_max(0, glm_min(select_min_f.x, select_max_f.x));
+                            select_min.y = glm_max(0, glm_min(select_min_f.y, select_max_f.y));
+                            select_max.x = glm_max(0, glm_max(select_min_f.x, select_max_f.x));
+                            select_max.y = glm_max(0, glm_max(select_min_f.y, select_max_f.y));
+                        }
+
+                        // Add on selections in box select.
+                        for (auto& region : afa_timeline_regions)
+                        {
+                            // Skip if region is already selected.
+                            {
+                                bool already_selected{ false };
+                                for (auto const* sel_reg : s_reg_sel.sel_regs)
+                                {
+                                    if (&region == sel_reg)
+                                    {
+                                        already_selected = true;
+                                        break;
+                                    }
+                                }
+                                if (already_selected)
+                                    continue;
+                            }
+
+                            // Skip if region isn't within box select.
+                            {
+                                if (region.end_frame < select_min.x ||
+                                    region.start_frame > select_max.x ||
+                                    region.row_idx < select_min.y || region.row_idx > select_max.y)
+                                    continue;
+                            }
+
+                            // Add!
+                            s_reg_sel.sel_regs.emplace_back(&region);
+                        }
+
+                        // Mark that selected state is selected.
+                        if (s_reg_sel.sel_state == Region_selecting::UNSELECTED &&
+                            !s_reg_sel.sel_regs.empty())
+                            s_reg_sel.sel_state = Region_selecting::SELECTED;
+                    }
                 }
 
                 // Draw measuring region bg.
