@@ -1130,6 +1130,7 @@ void Graphics::Impl::destroy_vulkan()
 
     shadow_atlas_texture_image.teardown();
     shadow_atlas_depth_image.teardown();
+    vkDestroySampler(gfx.device, shadow_atlas_texture_image_sampler, nullptr);
 
     for (auto desc_layout : built_descriptor_layouts)
     {
@@ -1624,15 +1625,14 @@ void Graphics::Impl::create_shadow_atlas_texture_descriptor()
         .maxLod = 1,
     };
 
-    VkSampler img_sampler;
-    err = vkCreateSampler(gfx.device, &sampler_info, nullptr, &img_sampler);
+    err = vkCreateSampler(gfx.device, &sampler_info, nullptr, &shadow_atlas_texture_image_sampler);
     if (err)
         throw std::runtime_error("Failed to create VK sampler.");
 
     // Create descriptors.
     std::array<VkDescriptorImageInfo, 1> desc_img_infos{
         VkDescriptorImageInfo{
-            .sampler = img_sampler,
+            .sampler = shadow_atlas_texture_image_sampler,
             .imageView = shadow_atlas_texture_image.get_image_view(),
             .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
         },

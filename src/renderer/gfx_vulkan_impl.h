@@ -688,6 +688,7 @@ struct Graphics::Impl
     /// Descriptor set for `shadow_atlas_texture`.
     Vk_Image::Allocated_image shadow_atlas_texture_image;
     Vk_Image::Allocated_image shadow_atlas_depth_image;
+    VkSampler shadow_atlas_texture_image_sampler;
 
     VkDescriptorSet shadow_atlas_texture_descriptor_set;
     VkDescriptorSetLayout shadow_atlas_texture_descriptor_layout;
