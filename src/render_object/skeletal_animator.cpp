@@ -650,8 +650,14 @@ void TXP::component_internal::Model_animator::update_state()
                 break;
 
             // Sanity check crash.
+            BT::date_deadline(2026, 12, 10);  // @TODO: actua;;y implement the sorting in the afa editor whenever dirtying the afa timeline (and so revert this bit so that it can be strict again!!)
             if (row_idx == 1'000 - 1)
-                throw std::runtime_error("shouldnt have made it this far");
+            #ifdef NDEBUG
+                throw std::runtime_error(
+            #else
+                BT_ERROR(
+            #endif // NDEBUG
+                    "shouldnt have made it this far");
         }
 
         // Update prev frame.
