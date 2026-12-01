@@ -927,9 +927,6 @@ void TXP::editor_content::anim_frame_action_editor_content(bool enter,
             static int32_t s_current_frame = 0;
             static int32_t s_final_frame = 60;
 
-            anim_frame_action::s_editor_state.anim_current_frame =  // A frame late but oh well.
-                std::min(std::max(0, s_current_frame), s_final_frame);
-
             ImGui::PushItemWidth(130);
 
             ImGui::Text(
@@ -951,6 +948,7 @@ void TXP::editor_content::anim_frame_action_editor_content(bool enter,
             {
                 static bool s_play_anim_looped{ false };
                 static float_t s_delta_time_accum{ 0 };
+
                 if (s_play_anim_looped)
                 {
                     constexpr float_t k_tick_time{ 1.0f / k_skeletal_anim_frames_per_second };
@@ -1855,6 +1853,24 @@ void TXP::editor_content::anim_frame_action_editor_content(bool enter,
                 no_regions_selected = s_reg_sel.sel_regs.empty();
             }
             ImGui::PopClipRect();
+
+            // Update model animator.
+            // (but ensure that animator doesn't update unless regions are sorted)
+            if (!s_regions_need_sorted)
+            {
+                anim_frame_action::s_editor_state.anim_current_frame =
+                    std::min(std::max(0, s_current_frame), s_final_frame);
+            }
+            else if (anim_frame_action::s_editor_state.anim_current_frame != s_current_frame)
+            {
+                static uint32_t s_error_interval{ 0 };
+                if ((s_error_interval++ % 64) == 0)
+                {
+                    BT_ERROR(
+                        "Can't set model animator `anim_current_frame`!! Turn off \"play anim "
+                        "looped\" checkbox? Deselect selected AFA regions?");
+                }
+            }
         }
         ImGui::EndChild();
     }
