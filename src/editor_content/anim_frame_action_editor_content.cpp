@@ -109,7 +109,10 @@ void TXP::editor_content::anim_frame_action_editor_content(bool enter,
     static int32_t s_current_animation_clip{ -1 };  // -1 means unset.
     static auto s_all_afa_names{ anim_frame_action::Bank::get_all_names() };
 
-    // @DEBUG
+    static bool s_regions_need_sorted{ false };
+    bool no_regions_selected{ false };
+
+    // Show gizmo if manipulating a transform.
     internal_manip_transform();
 
     // Timeline selection.
@@ -448,6 +451,7 @@ void TXP::editor_content::anim_frame_action_editor_content(bool enter,
                         {
                             glm_vec3_copy(capsule.origin_a.raw, capsule.calcd_origin_a);
                             anim_frame_action::s_editor_state.is_working_afa_dirty = true;
+                            s_regions_need_sorted = true;
                         }
 
                         if (ImGui::DragFloat3(
@@ -459,6 +463,7 @@ void TXP::editor_content::anim_frame_action_editor_content(bool enter,
                         {
                             glm_vec3_copy(capsule.origin_b.raw, capsule.calcd_origin_b);
                             anim_frame_action::s_editor_state.is_working_afa_dirty = true;
+                            s_regions_need_sorted = true;
                         }
 
                         if (ImGui::DragFloat(
@@ -469,6 +474,7 @@ void TXP::editor_content::anim_frame_action_editor_content(bool enter,
                                 0.0125f))
                         {
                             anim_frame_action::s_editor_state.is_working_afa_dirty = true;
+                            s_regions_need_sorted = true;
                         }
 
                         ImGui::TreePop();
@@ -880,6 +886,8 @@ void TXP::editor_content::anim_frame_action_editor_content(bool enter,
                 *s_cmd_edit_popup_data.write_ptr = s_cmd_edit_popup_data.ctrl_cmd_copy;
 
                 anim_frame_action::s_editor_state.is_working_afa_dirty = true;
+                s_regions_need_sorted = true;
+
                 anim_frame_action::s_editor_state.show_edit_region_command_popup = false;
             }
 
@@ -1214,6 +1222,7 @@ void TXP::editor_content::anim_frame_action_editor_content(bool enter,
 
                             // Mark working timeline as dirty.
                             anim_frame_action::s_editor_state.is_working_afa_dirty = true;
+                            s_regions_need_sorted = true;
                         }
                     }
 
@@ -1232,6 +1241,7 @@ void TXP::editor_content::anim_frame_action_editor_content(bool enter,
 
                             // Mark working timeline as dirty.
                             anim_frame_action::s_editor_state.is_working_afa_dirty = true;
+                            s_regions_need_sorted = true;
                         }
                     }
 
@@ -1462,7 +1472,16 @@ void TXP::editor_content::anim_frame_action_editor_content(bool enter,
                         is_hovering_over_timeline_region);
                 }
 
-                if (!is_hovering_over_timeline_region && on_lmb_press && !cur_shift_pressed)
+                bool const is_hovering_over_timeline_outside_row_idx_bounds_is_ok{
+                    ImGui::IsWindowHovered() &&
+                    ImGui::IsMouseHoveringRect(
+                        ImVec2(cr_timeline_min.x,
+                               cr_timeline_min.y + k_top_measuring_region_height + 2),
+                        ImVec2(cr_timeline_max.x, cr_timeline_max.y))
+                };
+
+                if (!is_hovering_over_timeline_region && on_lmb_press &&
+                    (!cur_shift_pressed || !is_hovering_over_timeline_outside_row_idx_bounds_is_ok))
                 {   // Deselect selected region(s).
                     s_reg_sel.sel_state = Region_selecting::UNSELECTED;
                     s_reg_sel.sel_regs.clear();
@@ -1472,14 +1491,6 @@ void TXP::editor_content::anim_frame_action_editor_content(bool enter,
                 static bool s_cur_making_box_select{ false };
                 static ImVec2 s_box_select_begin;
                 static ImVec2 s_box_select_end;
-
-                bool const is_hovering_over_timeline_outside_row_idx_bounds_is_ok{
-                    ImGui::IsWindowHovered() &&
-                    ImGui::IsMouseHoveringRect(
-                        ImVec2(cr_timeline_min.x,
-                               cr_timeline_min.y + k_top_measuring_region_height + 2),
-                        ImVec2(cr_timeline_max.x, cr_timeline_max.y))
-                };
 
                 if (is_hovering_over_timeline_outside_row_idx_bounds_is_ok &&
                     !is_hovering_over_timeline_region && on_lmb_press)
@@ -1672,6 +1683,7 @@ void TXP::editor_content::anim_frame_action_editor_content(bool enter,
 
                     // Mark working timeline as dirty.
                     anim_frame_action::s_editor_state.is_working_afa_dirty = true;
+                    s_regions_need_sorted = true;
                 }
                 else if ((s_move_current_frame_to_mouse_active && cur_lmb_pressed) ||
                          (on_lmb_press && ImGui::IsWindowHovered() &&
@@ -1772,6 +1784,7 @@ void TXP::editor_content::anim_frame_action_editor_content(bool enter,
 
                             // Mark working timeline as dirty.
                             anim_frame_action::s_editor_state.is_working_afa_dirty = true;
+                            s_regions_need_sorted = true;
                         }
                         else if (on_c_press && cur_ctrl_pressed)
                         {   // Copy selected regions.
@@ -1834,15 +1847,48 @@ void TXP::editor_content::anim_frame_action_editor_content(bool enter,
 
                             // Mark working timeline as dirty.
                             anim_frame_action::s_editor_state.is_working_afa_dirty = true;
+                            s_regions_need_sorted = true;
                         }
                     }
                 }
+
+                no_regions_selected = s_reg_sel.sel_regs.empty();
             }
             ImGui::PopClipRect();
         }
         ImGui::EndChild();
     }
     ImGui::End();
+
+    // Sort all regions if requested (and it's safe to do a sort).
+    if (s_regions_need_sorted && no_regions_selected)
+    {
+        s_regions_need_sorted = false;
+
+        // @COPYPASTA
+        // Sort regions so they're sorted.
+        for (auto& tmln : anim_frame_action::s_editor_state.working_afa_ctrls_copy->data
+                              .anim_frame_action_timelines)
+        {
+            using Region = anim_frame_action::Runtime_data_controls::Data::
+                Animation_frame_action_timeline::Region;
+            std::sort(tmln.regions.begin(),
+                      tmln.regions.end(),
+                      [](Region const& a, Region const& b) -> bool {
+                          // Really inefficient sorting algo but it's only for an
+                          // editor tool and so fuck it.  -Thea 2026/01/16
+                          if (a.row_idx != b.row_idx)
+                              return a.row_idx < b.row_idx;
+                          if (a.start_frame != b.start_frame)
+                              return a.start_frame < b.start_frame;
+                          if (a.end_frame != b.end_frame)
+                              return a.end_frame < b.end_frame;
+
+                          // These are equal, so just false it.
+                          return false;
+                      });
+        }
+    }
 
     // Disable mode switch if dirty.
     in_out_disable_mode_switch_flag = anim_frame_action::s_editor_state.is_working_afa_dirty;
