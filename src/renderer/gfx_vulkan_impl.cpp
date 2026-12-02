@@ -1126,6 +1126,7 @@ void Graphics::Impl::destroy_vulkan()
     vkDestroySampler(gfx.device, render_view_imgui_image_sampler, nullptr);
 
     clouds_image.teardown();
+    atmospheric_scattering_lut_image.teardown();
     ui_image.teardown();
 
     shadow_atlas_texture_image.teardown();
@@ -1971,6 +1972,9 @@ void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& 
                 // Destroy clouds image since this has changed.
                 clouds_image.teardown();
 
+                // Destroy atmospheric scattering LUT image since this has changed.
+                atmospheric_scattering_lut_image.teardown();
+
                 // Destroy UI image since this has changed.
                 ui_image.teardown();
             }
@@ -2017,6 +2021,12 @@ void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& 
             clouds_image = Vk_Image::Allocated_image::create_image_2d(
                 VK_FORMAT_R16G16B16A16_SFLOAT,
                 half_res_extent,
+                VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT);
+
+            // Create atmospheric scattering LUT image.
+            atmospheric_scattering_lut_image = Vk_Image::Allocated_image::create_image_3d(
+                VK_FORMAT_R16G16B16A16_SFLOAT,
+                VkExtent3D{ 128, 32, 32 },  // @HARDCODE
                 VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT);
 
             // Create UI image.

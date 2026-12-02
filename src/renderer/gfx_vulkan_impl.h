@@ -457,6 +457,9 @@ struct Graphics::Impl
     /// Clouds image data.
     Vk_Image::Allocated_image clouds_image;
 
+    /// Atmospheric scattering LUT image data.
+    Vk_Image::Allocated_image atmospheric_scattering_lut_image;
+
     /// UI image data.
     Vk_Image::Allocated_image ui_image;
 

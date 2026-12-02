@@ -919,6 +919,10 @@ void Renderer::render_one_frame(float_t delta_time, UI_state* ui_state)
             m.shad_clouds->compute(m.camera, render_view);
             GPU_END_PROFILE_COMPUTE("clouds");
 
+            GPU_BEGIN_PROFILE_COMPUTE("atmospheric_scattering");
+            m.shad_atmospheric_scattering->compute(m.camera, render_view);
+            GPU_END_PROFILE_COMPUTE("atmospheric_scattering");
+
             // g.render_volumetric_light();
         }
 

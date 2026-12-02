@@ -1,0 +1,351 @@
+#if TXP_GFX_BACKEND_VULKAN
+
+// clang-format off
+#include "shader_atmospheric_scattering.h"
+// clang-format on
+
+#include "btdatecheck.h"
+#include "btglm.h"
+#include "camera/camera_internal.h"
+#include "renderer/gfx.h"
+#include "renderer/gfx_vulkan/vk_buffer.h"
+#include "renderer/gfx_vulkan/vk_image.h"
+#include "renderer/gfx_vulkan_impl.h"
+#include "shader/shader_support.h"
+#include "shader_creation/shader_creation.h"
+#include "vulkan/vulkan_core.h"
+
+#include <cassert>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <memory>
+#include <stdexcept>
+#include <tracy/Tracy.hpp>
+#include <tracy/TracyVulkan.hpp>
+#include <vector>
+
+
+namespace TXP
+{
+namespace Shader
+{
+
+/// Struct for push constants.
+struct Shader_atmospheric_scattering_push_constants  // @TODO: move this to gfx_vulkan_impl!!!  @AMEND: what is this message????????
+{
+    mat4 inv_cam_projview;
+    vec3 voxel_grid_origin;
+    float_t voxel_size;
+};
+
+
+// struct Shader_atmospheric_scattering::Impl
+struct Shader_atmospheric_scattering::Impl
+{
+    Impl(TXP::Graphics::Impl& graphics)
+        : g(graphics)
+        , device(g.gfx.device)
+        , allocator(g.gfx.allocator)
+    {
+        Shader_Support::fetch_compute_shader_info(k_name,
+                                                  compute_entry_point_name,
+                                                  thread_grp_sizes.width,
+                                                  thread_grp_sizes.height,
+                                                  thread_grp_sizes.depth);
+
+        ////////////////////////////////////////////////////////////////////////////////////////////
+        // Descriptors.
+
+        // Descriptor layouts.
+        shader_pipeline.descriptor_layout = g.build_descriptor_layout(
+            {
+                { 0, { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE } },
+                { 1, { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE } },
+                { 2, { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE } },
+            },
+            VK_SHADER_STAGE_COMPUTE_BIT,
+            0);
+
+        // Defer building descriptors.
+        shader_pipeline.is_descriptor_set_valid = false;
+
+        ////////////////////////////////////////////////////////////////////////////////////////////
+        // Pipeline.
+
+        VkResult err;
+
+        // Create pipeline layout.
+        VkPushConstantRange push_constant_range{ .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
+                                                 .size = sizeof(Shader_atmospheric_scattering_push_constants) };
+        VkPipelineLayoutCreateInfo pipeline_layout_info{
+            .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+            .pNext = nullptr,
+            .setLayoutCount = 1,
+            .pSetLayouts = &shader_pipeline.descriptor_layout,
+            .pushConstantRangeCount = 1,
+            .pPushConstantRanges = &push_constant_range,
+        };
+
+        err = vkCreatePipelineLayout(device,
+                                     &pipeline_layout_info,
+                                     nullptr,
+                                     &shader_pipeline.pipeline_layout);
+        if (err)
+            throw std::runtime_error("Failed to create pipeline layout.");
+
+        // Create pipeline.
+        VkShaderModule shader_module{ g.load_shader_module(
+            Shader_Creation::get_shader_module_path(k_name)) };
+
+        VkPipelineShaderStageCreateInfo stage_info{
+            .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+            .pNext = nullptr,
+            .stage = VK_SHADER_STAGE_COMPUTE_BIT,
+            .module = shader_module,
+            .pName = compute_entry_point_name.c_str(),
+            // .pSpecializationInfo = nullptr,  // @RESEARCH: research this if you want!
+        };
+
+        VkComputePipelineCreateInfo compute_pipeline_info{
+            .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
+            .pNext = nullptr,
+            .stage = stage_info,
+            .layout = shader_pipeline.pipeline_layout,
+        };
+
+        err = vkCreateComputePipelines(device,
+                                       VK_NULL_HANDLE,
+                                       1,
+                                       &compute_pipeline_info,
+                                       nullptr,
+                                       &shader_pipeline.pipeline);
+        if (err)
+            throw std::runtime_error("Failed to create compute pipeline.");
+
+        // Cleanup.
+        vkDestroyShaderModule(device, shader_module, nullptr);
+
+        ////////////////////////////////////////////////////////////////////////////////////////////
+        // Create volume texture.
+        constexpr VkExtent3D k_cloud_volume_extent{ 256, 32, 256 };
+        static uint8_t cloud_volume_data[k_cloud_volume_extent.width][k_cloud_volume_extent.height]
+                                        [k_cloud_volume_extent.depth];  // marked static to prevent stack overflow
+        for (size_t x = 0; x < k_cloud_volume_extent.width; x++)
+            for (size_t y = 0; y < k_cloud_volume_extent.height; y++)
+                for (size_t z = 0; z < k_cloud_volume_extent.depth; z++)
+                {
+                    static vec4s my_sphere{ 128, 16, 128, 16 };
+                    cloud_volume_data[x][y][z] =
+                        glm_clamp_zo(1.0f - (glm_vec3_distance(vec3{ static_cast<float_t>(x),
+                                                                     static_cast<float_t>(y),
+                                                                     static_cast<float_t>(z) },
+                                                               my_sphere.raw) /
+                                             my_sphere.w)) *
+                        255;
+                }
+
+        #define CLOUD_VOLUME_IMAGE_USE_COMPRESSED_IMAGE_FORMAT 0
+
+        cloud_volume_image = Vk_Image::Allocated_image::create_image_3d(
+        #if CLOUD_VOLUME_IMAGE_USE_COMPRESSED_IMAGE_FORMAT
+            VK_FORMAT_BC4_UNORM_BLOCK,
+        #else
+            VK_FORMAT_R8_UNORM,
+        #endif  // CLOUD_VOLUME_IMAGE_USE_COMPRESSED_IMAGE_FORMAT
+            k_cloud_volume_extent,
+            VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
+
+        cloud_volume_image.upload_data_to_image(device,
+                                                allocator,
+                                                g.gfx.graphics_queue,
+                                                g.gfx.graphics_queue_family_idx,
+                                                cloud_volume_data,
+                                                sizeof(cloud_volume_data));
+    }
+
+    ~Impl()
+    {
+        cloud_volume_image.teardown();
+        vkDestroyPipelineLayout(device, shader_pipeline.pipeline_layout, nullptr);
+        vkDestroyPipeline(device, shader_pipeline.pipeline, nullptr);
+    }
+
+    void build_descriptor()
+    {
+        g.wait_until_gpu_idle();
+
+        auto& sp{ shader_pipeline };
+
+        // Reallocate.
+        sp.descriptor_set_images.clear();
+        sp.descriptor_set_images.reserve(3);
+
+        // Build descriptors.
+        size_t const render_view_idx{ 0 };
+        auto& render_view{ g.render_views[render_view_idx] };
+
+        // Insert image refs.
+        sp.descriptor_set_images.emplace_back(&cloud_volume_image.get_image());
+        sp.descriptor_set_images.emplace_back(&render_view.depth_image.get_image());
+        sp.descriptor_set_images.emplace_back(&g.clouds_image.get_image());
+
+        sp.destination_image = &g.clouds_image.get_image();
+
+        // Allocate needed descriptors.
+        if (sp.descriptor_set == VK_NULL_HANDLE)
+        {
+            sp.descriptor_set = g.global_descriptor_allocator.allocate(sp.descriptor_layout);
+        }
+
+        // Write descriptors.
+        std::vector<std::pair<VkImageView, VkDescriptorType>> const image_views_w_desc_type{
+            { cloud_volume_image.get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
+            { render_view.depth_image.get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
+            { g.clouds_image.get_image_view(), VK_DESCRIPTOR_TYPE_STORAGE_IMAGE },
+        };
+
+        std::vector<VkDescriptorImageInfo> desc_image_infos;
+        desc_image_infos.reserve(image_views_w_desc_type.size());
+
+        std::vector<VkWriteDescriptorSet> desc_image_writes;
+        desc_image_writes.reserve(image_views_w_desc_type.size());
+
+        for (uint32_t i = 0; i < image_views_w_desc_type.size(); i++)
+        {
+            desc_image_infos.emplace_back(VkDescriptorImageInfo{
+                .imageView = image_views_w_desc_type[i].first,
+                .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
+            });
+            desc_image_writes.emplace_back(VkWriteDescriptorSet{
+                .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                .pNext = nullptr,
+
+                .dstSet = sp.descriptor_set,
+                .dstBinding = i,
+                .descriptorCount = 1,
+                .descriptorType = image_views_w_desc_type[i].second,
+                .pImageInfo = &desc_image_infos[i],
+            });
+        }
+
+        vkUpdateDescriptorSets(device,
+                               desc_image_writes.size(),
+                               desc_image_writes.data(),
+                               0,
+                               nullptr);
+
+        // Finished.
+        sp.is_descriptor_set_valid = true;
+    }
+
+
+    TXP::Graphics::Impl& g;
+    VkDevice device;
+    VmaAllocator allocator;
+
+    std::string compute_entry_point_name;
+    VkExtent3D thread_grp_sizes;
+
+    /// Shader pipeline info for this shader.
+    struct Shader_pipeline
+    {
+        VkPipeline pipeline;
+        VkPipelineLayout pipeline_layout;
+        VkDescriptorSet descriptor_set{ VK_NULL_HANDLE };
+        VkDescriptorSetLayout descriptor_layout;
+
+        std::vector<Vk_Image::Image*> descriptor_set_images;
+        Vk_Image::Image* destination_image;
+    } shader_pipeline;
+};
+
+
+// class Shader_atmospheric_scattering
+Shader_atmospheric_scattering::Shader_atmospheric_scattering(void* graphics)
+    : m_pimpl(std::make_unique<Impl>(*static_cast<TXP::Graphics::Impl*>(graphics)))
+{
+}
+
+Shader_atmospheric_scattering::~Shader_atmospheric_scattering() = default;
+
+
+void Shader_atmospheric_scattering::compute(Camera_internal const& camera, void* render_view_param)
+{
+    ZoneScoped;
+
+    auto& p{ *m_pimpl };
+
+    auto& render_view{ *static_cast<Graphics::Impl::Render_view_data*>(render_view_param) };
+    assert(render_view.render_view_idx == 0);
+
+    if (!p.shader_pipeline.is_descriptor_set_valid)
+    {
+        p.build_descriptor();
+    }
+
+    auto& gqcb{ p.g.get_current_frame().graphics_queue_command_buffer };
+    auto cmd{ gqcb.get() };
+
+    TracyVkZone(gqcb.get_tracy(), cmd, "Compute Shader_atmospheric_scattering");
+
+    // Ready needed images for compute shader.
+    std::vector<std::pair<Vk_Image::Image*, VkImageLayout>> image_transitions;
+    image_transitions.reserve(p.shader_pipeline.descriptor_set_images.size());
+    for (auto* desc_set_image : p.shader_pipeline.descriptor_set_images)
+    {
+        image_transitions.emplace_back(desc_set_image, VK_IMAGE_LAYOUT_GENERAL);
+    }
+
+    Vk_Image::Image::transition_to(cmd, std::move(image_transitions));
+
+    // Bind.
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, p.shader_pipeline.pipeline);
+    vkCmdBindDescriptorSets(
+        cmd,
+        VK_PIPELINE_BIND_POINT_COMPUTE,
+        p.shader_pipeline.pipeline_layout,
+        0,
+        1, &p.shader_pipeline.descriptor_set,
+        0, nullptr);
+
+    Shader_atmospheric_scattering_push_constants push_consts;
+    glm_mat4_mul(
+        const_cast<vec4*>(camera.get_calcd_cam_matrices()[render_view.render_view_idx].projection),
+        const_cast<vec4*>(camera.get_calcd_cam_matrices()[render_view.render_view_idx].view),
+        push_consts.inv_cam_projview);
+    glm_mat4_inv(push_consts.inv_cam_projview, push_consts.inv_cam_projview);
+    glm_vec3_copy(vec3{ -1000, 0, -1000 }, push_consts.voxel_grid_origin);
+    // glm_vec3_copy(vec3{ 0, 0, 0 }, push_consts.voxel_grid_origin);
+    push_consts.voxel_size = 8;
+
+    vkCmdPushConstants(cmd,
+                       p.shader_pipeline.pipeline_layout,
+                       VK_SHADER_STAGE_COMPUTE_BIT,
+                       0,
+                       sizeof(Shader_atmospheric_scattering_push_constants),
+                       &push_consts);
+
+    // Run.
+    // @TODO: move this into a real function.
+    static auto const k_cmd_dispatch_fn =
+        [](VkCommandBuffer cmd, VkExtent3D dispatch_thread_sizes, VkExtent3D thread_group_sizes) {
+            vkCmdDispatch(cmd,
+                          (dispatch_thread_sizes.width + thread_group_sizes.width - 1) /
+                              thread_group_sizes.width,
+                          (dispatch_thread_sizes.height + thread_group_sizes.height - 1) /
+                              thread_group_sizes.height,
+                          (dispatch_thread_sizes.depth + thread_group_sizes.depth - 1) /
+                              thread_group_sizes.depth);
+        };
+
+    k_cmd_dispatch_fn(cmd, p.g.clouds_image.get_extent(), p.thread_grp_sizes);
+
+    // @NOTE: this gets transitioned before next image use, so no need for a
+    //        `wait_until_completion()` step.
+}
+
+}  // namespace Shader
+}  // namespace TXP
+
+#endif // TXP_GFX_BACKEND_VULKAN
