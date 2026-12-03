@@ -6,292 +6,307 @@ cbuffer Uniforms
 }
 
 
-float3 calc_start_raymarch_pos(float3 voxel_grid_origin,
-                               float4x4 inv_cam_projview,
-                               float2 screen_pos)
+static const float3 SUN_BASE_COLOR = float3(1.0, 0.79, 0.43);
+// #define PI 3.1415926535897932384626433832795
+#define iSteps 16
+#define jSteps 8
+
+
+vec2 rsi(vec3 r0, vec3 rd, float sr)
 {
-    return calc_end_raymarch_pos(voxel_grid_origin,
-                                 inv_cam_projview,
-                                 screen_pos,
-                                 1.0);  // 1 for reverse depth
+    // RSI from https://gamedev.stackexchange.com/questions/96459/fast-ray-sphere-collision-code
+    float b = dot(r0, rd);
+    float c = dot(r0, r0) - sr * sr;
+
+    // Exit if r's origin outside s (c > 0) and r pointing away from s (b > 0)
+    if (c > 0.0 && b > 0)
+        return vec2(1e5, -1e5);
+
+    float discr = b * b - c;
+
+    // Neg discriminant corresponds to ray missing sphere
+    if (discr < 0.0)
+        return vec2(1e5, -1e5);
+
+    // Ray now found to intersect sphere, compute smallest t value of intersection
+    float discrRoot = sqrt(discr);
+    return vec2(max(0.0, -b - discrRoot), -b + discrRoot);
 }
 
-float3 calc_end_raymarch_pos(float3 voxel_grid_origin,
-                             float4x4 inv_cam_projview,
-                             float2 screen_pos,
-                             float depth)
+
+vec4 atmosphereDefineDepth(vec3 r, vec3 r0, float iStepSize, vec3 pSun, float iSun, float rPlanet, float rAtmos, vec3 kRlh, float kMie, float shRlh, float shMie, float g)
 {
-    float4 raymarch_pos;
+    // Initialize the primary ray time.
+    float iTime = 0.0;
+
+    // Initialize accumulators for Rayleigh and Mie scattering.
+    vec3 totalRlh = vec3(0,0,0);
+    vec3 totalMie = vec3(0,0,0);
+
+    // Initialize optical depth accumulators for the primary ray.
+    float iOdRlh = 0.0;
+    float iOdMie = 0.0;
+
+    // Initialize transmittance
+    vec3 transmittance = vec3(1.0);
+    const float scaledIStepSize = iStepSize / (rAtmos - rPlanet);
+
+    // Calculate the Rayleigh and Mie phases.
+    float mu = dot(r, pSun);
+    float mumu = mu * mu;
+    float gg = g * g;
+    float pRlh = 3.0 / (16.0 * PI) * (1.0 + mumu);
+    float pMie = 3.0 / (8.0 * PI) * ((1.0 - gg) * (mumu + 1.0)) / (pow(1.0 + gg - 2.0 * mu * g, 1.5) * (2.0 + gg));
+
+    // Sample the primary ray.
+    for (int i = 0; i < iSteps; i++)
     {
-        raymarch_pos = float4(screen_pos, depth, 1);
-        raymarch_pos = mul(inv_cam_projview, raymarch_pos);
-        raymarch_pos /= raymarch_pos.w;
+        // Calculate the primary ray sample position.
+        vec3 iPos = r0 + r * (iTime + iStepSize * 0.5);
+
+        // Calculate the height of the sample.
+        float iPosLength = length(iPos);
+        if (iPosLength > rAtmos)
+            continue;       // @NOTE: when outside the atmosphere's sphere, this number gets bonkers. Best just to cancel any calculations if this'll happen here.
+
+        float iHeight = iPosLength - rPlanet;
+
+        // Calculate the optical depth of the Rayleigh and Mie scattering for this step.
+        float odStepRlh = exp(-iHeight / shRlh) * iStepSize;
+        float odStepMie = exp(-iHeight / shMie) * iStepSize;
+
+        // Accumulate optical depth.
+        iOdRlh += odStepRlh;
+        iOdMie += odStepMie;
+
+        // Calculate the step size of the secondary ray.
+        float jStepSize = rsi(iPos, pSun, rAtmos).y / float(jSteps);
+
+        // Initialize the secondary ray time.
+        float jTime = 0.0;
+
+        // Initialize optical depth accumulators for the secondary ray.
+        float jOdRlh = 0.0;
+        float jOdMie = 0.0;
+
+        // Sample the secondary ray.
+        for (int j = 0; j < jSteps; j++)
+        {
+            // Calculate the secondary ray sample position.
+            vec3 jPos = iPos + pSun * (jTime + jStepSize * 0.5);
+
+            // Calculate the height of the sample.
+            float jHeight = length(jPos) - rPlanet;
+
+            // Accumulate the optical depth.
+            jOdRlh += exp(-jHeight / shRlh) * jStepSize;
+            jOdMie += exp(-jHeight / shMie) * jStepSize;
+
+            // Increment the secondary ray time.
+            jTime += jStepSize;
+        }
+
+        // Calculate attenuation.
+        const vec3 extinction = -(kMie * (iOdMie + jOdMie) + kRlh * (iOdRlh + jOdRlh));
+        vec3 attn = exp(extinction);
+        transmittance *= exp(extinction * scaledIStepSize);
+
+        // Accumulate scattering.
+        totalRlh += odStepRlh * attn;
+        totalMie += odStepMie * attn;
+
+        // Increment the primary ray time.
+        iTime += iStepSize;
     }
 
-    return (raymarch_pos.xyz - voxel_grid_origin);
+    // Calculate and return the final color.
+    vec3 finalColor = iSun * (pRlh * kRlh * totalRlh + pMie * kMie * totalMie);
+    const vec3 luma = vec3(0.299, 0.587, 0.114);
+
+    // Calculate and return the transmittance.
+    //
+    // @NOTE: this probably isn't mathematically/physically correct, however due
+    // to all sources of local lights (point lights etc.) getting cut out bc of
+    // this transmittance equation going to 0 when it's nighttime (makes sense
+    // bc transmittance should be how much light from the 'sun' (atmosphere) is
+    // getting to the view pixel), I decided that if the luma of the sky pixel is
+    // gonna be 0, then the transmittance (this time meaning from your eye to the
+    // point where the pixel is on the screen) algorithm should change to reflect
+    // the light that *can possibly transmit from the pixel on screen into your eye*
+    // ... Which I know is technically incorrect, however hey, it fixed the problem
+    // so what I can I say. If you wanna argue with me, email me dawg.  -Timo
+    float transmittanceLuma = dot(transmittance, luma);  // @NOTE: takes the average of the transmittance (has some tradeoffs according to https://sebh.github.io/publications/egsr2020.pdf)
+    float finalColorLuma = dot(finalColor, luma);
+    return vec4(finalColor, max(1.0 - 3.0 * finalColorLuma, transmittanceLuma));
 }
 
-float calc_depth_at_screen_pos(uint3 thread_idx)
+
+vec3 atmosphere(vec3 r, vec3 r0, vec2 isectPlanet, vec3 pSun, float iSun, float rPlanet, float rAtmos, vec3 kRlh, float kMie, float shRlh, float shMie, float g)
 {
-    // Get nearest z value in depth image.
-    // @TODO: if this is already precalc then this wouldn't be needed!
-    const int3 sample_pos = int3(thread_idx.x * 2, thread_idx.y * 2, 0);
+    // Normalize the sun and view directions.
+    r = normalize(r);
+    pSun = normalize(pSun);
 
-    float depth = -1;
-    depth = max(depth, depth_image.Load(sample_pos, int2(0, 0)));
-    depth = max(depth, depth_image.Load(sample_pos, int2(1, 0)));
-    depth = max(depth, depth_image.Load(sample_pos, int2(0, 1)));
-    depth = max(depth, depth_image.Load(sample_pos, int2(1, 1)));
+    // Calculate the step size of the primary ray.
+    vec2 p = rsi(r0, r, rAtmos);
+    p.y = min(p.y, isectPlanet.x);
 
-    return depth;
+    // Get r0 to match up with the atmosphere's edge
+    r0 = r0 + r * p.x;
+    p.y -= p.x;
+    p.x = 0.0;
+
+    float iStepSize = (p.y - p.x) / float(iSteps);
+    return atmosphereDefineDepth(r, r0, iStepSize, pSun, iSun, rPlanet, rAtmos, kRlh, kMie, shRlh, shMie, g).rgb;
 }
 
-float2 intersect_aabb(float3 ray_origin, float3 one_over_ray_dir, float3 aabb_min, float3 aabb_max)
-{
-    float2 t_minmax = float2(0, 1.#INF);
 
-    [unroll]
-    for (uint i = 0; i < 3; i++)
+void main()  // fragment
+{
+    // @TODO: make these uniforms
+    vec3 mainCameraPosition = vec3(0.0, 0.0, 0.0);
+    mat3 nightSkyTransform = mat3(1.0);
+
+    // START
+    vec3 ray_world = normalize(inUVW);
+
+    const vec3 r0 = mainCameraPosition + vec3(0, 6376e2, 0);
+    const float rPlanet = 6361e2;  // 6365e2;
+    const float rAtmos  = 6465e2;
+
+    //
+    // Render the night sky
+    //
+    vec2 isectPlanet = rsi(r0, ray_world, rPlanet);
+
+        vec3 color = atmosphere(
+            ray_world,                        // normalized ray direction
+            r0,                                // ray origin
+            isectPlanet,                    // Intersection with the planet
+            consts.lightDir.xyz,                      // position of the sun
+            22.0,                           // intensity of the sun
+            rPlanet,                        // radius of the planet in meters
+            rAtmos,                         // radius of the atmosphere in meters
+            vec3(5.5e-6, 13.0e-6, 22.4e-6), // Rayleigh scattering coefficient
+            21e-6,                          // Mie scattering coefficient
+            8e3,                            // Rayleigh scale height
+            1.2e3,                          // Mie scale height
+            0.758                           // Mie preferred scattering direction
+        );
+
+    // Apply exposure
+    color = 1.0 - exp(-color);
+
+    // Render sun (use sun_alpha to change if sun appears or not)
+    float _sunRadius = length(normalize(ray_world) - normalize(consts.lightDir.xyz));
+    if(_sunRadius < consts.sunRadius)
     {
-        float t1 = (aabb_min[i] - ray_origin[i]) * one_over_ray_dir[i];
-        float t2 = (aabb_max[i] - ray_origin[i]) * one_over_ray_dir[i];
-        t_minmax.x = max(t_minmax.x, min(t1, t2));
-        t_minmax.y = min(t_minmax.y, max(t1, t2));
+        _sunRadius /= consts.sunRadius;
+        float smoothRadius = smoothstep(0, 1, 0.1 / _sunRadius - 0.1);
+        color = mix(color, SUN_BASE_COLOR * 4.0, smoothRadius * consts.sun_alpha);
     }
 
-    return t_minmax;
+    outColor = vec4(color, 1);
 }
 
-struct Voxel_grid_info
-{
-    uint3 grid_dimensions;
-    float voxel_size;
-    float one_over_voxel_size;
+
+
+
+
+
+
+
+
+
+#version 450
+
+layout (location = 0) in vec3 inPos;
+
+layout(push_constant) uniform PushConsts {
+    layout (offset = 0) mat4 mvp;
+} pushConsts;
+
+layout (location = 0) out vec3 outUVW;
+
+out gl_PerVertex {
+    vec4 gl_Position;
 };
 
-uint3 calc_voxel_coord(Voxel_grid_info voxel_grid_info, float3 raymarch_pos)
+void main()  // vertex
 {
-    float3 grid_pos_f = (raymarch_pos * voxel_grid_info.one_over_voxel_size);
-
-    int3 grid_pos_i = int3(grid_pos_f);
-    max(grid_pos_i, int3(0));
-    min(grid_pos_i, voxel_grid_info.grid_dimensions - int3(1));
-
-    return uint3(grid_pos_i);
-}
-
-uint sample_voxel_at_coord(uint3 voxel_coord)
-{
-    const int4 sample_pos = int4(voxel_coord.x, voxel_coord.y, voxel_coord.z, 0);
-
-    float raw_val = voxel_grid.Load(sample_pos);
-    return uint(raw_val * 255);
-}
-
-float traverse(inout uint3 voxel_coord,
-               float voxel_size,
-               float3 raymarch_pos,
-               float3 raymarch_dir,
-               float3 one_over_raymarch_dir)
-{
-    // Find target planes.
-    float3 target_planes = float3(voxel_coord * voxel_size);
-    if (raymarch_dir.x > 0)
-        target_planes.x += voxel_size;
-    if (raymarch_dir.y > 0)
-        target_planes.y += voxel_size;
-    if (raymarch_dir.z > 0)
-        target_planes.z += voxel_size;
-
-    // Find intersect t for each plane.
-    float3 t_max = float3(
-        (target_planes.x - raymarch_pos.x) * one_over_raymarch_dir.x,
-        (target_planes.y - raymarch_pos.y) * one_over_raymarch_dir.y,
-        (target_planes.z - raymarch_pos.z) * one_over_raymarch_dir.z);
-    
-    float chosen_t_max_abs;
-    if (t_max.x < t_max.y)
-    {
-        if (t_max.x < t_max.z)
-        {
-            chosen_t_max_abs = abs(t_max.x);
-            voxel_coord.x += sign(raymarch_dir.x);
-        }
-        else // t_max.z <= t_max.x
-        {
-            chosen_t_max_abs = abs(t_max.z);
-            voxel_coord.z += sign(raymarch_dir.z);
-        }
-    }
-    else // t_max.y <= t_max.x
-    {
-        if (t_max.y < t_max.z)
-        {
-            chosen_t_max_abs = abs(t_max.y);
-            voxel_coord.y += sign(raymarch_dir.y);
-        }
-        else // t_max.z <= t_max.y
-        {
-            chosen_t_max_abs = abs(t_max.z);
-            voxel_coord.z += sign(raymarch_dir.z);
-        }
-    }
-
-    return chosen_t_max_abs;
+    outUVW = inPos;
+    gl_Position = pushConsts.mvp * vec4(inPos.xyz, 1.0);
 }
 
 
-static const uint k_debug_render = 2;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 [shader("compute")]
-[numthreads(32, 32, 32)]
+[numthreads(32, 32, 1)]
 void compute_main(uniform float3 cam_position,
                   uniform float atmosphere_height,
+                  uniform uint32_t lut_depth_slice_idx,
+                  uniform float3 sun_direction,
+                  uniform float sun_radius,
                   uint3 thread_idx : SV_DispatchThreadID,
                   uint3 local_thread_idx : SV_GroupThreadID)
 {
-    static const float k_planet_radius = 123123;
-    static const float k_atmosphere_radius = (k_planet_radius + atmosphere_height);
+    static const float r_planet = 6361e2;  // @HARDCODE
+    static const float r_atmos  = (r_planet + atmosphere_height);
 
+    static const float3 r0 = cam_position + float3(0, r_planet, 0);  // float3(0, 6376e2, 0);
 
-    Voxel_grid_info voxel_grid_info;
-    voxel_grid_info.voxel_size = voxel_size;
-    voxel_grid_info.one_over_voxel_size = (1.0 / voxel_size);
+    uint dest_image_w, dest_image_h, dest_image_d;
+    dest_image.GetDimensions(dest_image_w, dest_image_h, dest_image_d);
 
-    voxel_grid.GetDimensions(voxel_grid_info.grid_dimensions.x,
-                             voxel_grid_info.grid_dimensions.y,
-                             voxel_grid_info.grid_dimensions.z);
-
-    uint dest_image_w, dest_image_h;
-    dest_image.GetDimensions(dest_image_w, dest_image_h);
-
-    if (thread_idx.x < dest_image_w && thread_idx.y < dest_image_h)
+    if (thread_idx.x < dest_image_w &&
+        thread_idx.y < dest_image_h &&
+        lut_depth_slice_idx < dest_image_d)
     {
-        const float2 screen_pos = float2(((float)thread_idx.x / (float)dest_image_w) * 2 - 1,
-                                         ((float)thread_idx.y / (float)dest_image_h) * 2 - 1);
+        const float2 intersect_planet = rsi(r0, ray_world, r_planet);
 
-        // Calc raymarching start props.
-        float3 raymarch_pos;
-        float3 raymarch_dir;
-        float3 one_over_raymarch_dir;
-        float raymarch_dist;
+        float3 color = atmosphere(
+            ray_world,                         // normalized ray direction
+            r0,                                // ray origin
+            intersect_planet,                  // intersection with the planet
+            sun_direction,                     // direction of the sun
+            22.0,                              // intensity of the sun
+            r_planet,                          // radius of the planet in meters
+            r_atmos,                           // radius of the atmosphere in meters
+            float3(5.5e-6, 13.0e-6, 22.4e-6),  // Rayleigh scattering coefficient
+            21e-6,                             // Mie scattering coefficient
+            8e3,                               // Rayleigh scale height
+            1.2e3,                             // Mie scale height
+            0.758                              // Mie preferred scattering direction
+        );
+
+        color = (1.0 - exp(-color));  // apply exposure
+
+        // Render sun (use sun_alpha to change if sun appears or not)
+        float sun_radius = length(normalize(ray_world) - normalize(sun_direction));
+        if(sun_radius < consts.sun_radius)
         {
-            raymarch_pos = calc_start_raymarch_pos(voxel_grid_origin, inv_cam_projview, screen_pos);
-
-            const float depth = calc_depth_at_screen_pos(thread_idx);
-
-            // // Ensure that depth used is marginally closer than the camera's z-near.
-            // if (depth > 1.0 - 1e-6)
-            //     return;
-
-            float3 raymarch_end_pos = calc_end_raymarch_pos(voxel_grid_origin,
-                                                            inv_cam_projview,
-                                                            screen_pos,
-                                                            depth);
-
-            raymarch_dir = normalize(raymarch_end_pos - raymarch_pos);
-
-            [unroll]
-            for (uint i = 0; i < 3; i++)
-            {
-                one_over_raymarch_dir[i] =
-                    (abs(raymarch_dir[i]) < 1e-9 ? 1.#INF : 1.0 / raymarch_dir[i]);
-            }
-
-            raymarch_dist = distance(raymarch_pos, raymarch_end_pos);
+            sun_radius /= consts.sun_radius;
+            const float smoothRadius = smoothstep(0, 1, 0.1 / sun_radius - 0.1);
+            color = mix(color, SUN_BASE_COLOR * 4.0, smoothRadius * consts.sun_alpha);
         }
 
-        // Find intersection w AABB for voxel field.
-        float2 aabb_t_minmax = intersect_aabb(raymarch_pos,
-                                              one_over_raymarch_dir,
-                                              float3(0),
-                                              voxel_grid_info.voxel_size *
-                                                  voxel_grid_info.grid_dimensions);
-        if (aabb_t_minmax.x > aabb_t_minmax.y ||
-            aabb_t_minmax.x > raymarch_dist)
-        {
-            // No intersection w aabb or blocked by depth.
-            dest_image.Store(thread_idx.xy, float4(0, 0, 0, 0));
-            return;
-        }
-
-        raymarch_dist = min(raymarch_dist, aabb_t_minmax.y);
-
-        // Get first voxel position.
-        raymarch_pos += (raymarch_dir * aabb_t_minmax.x);
-        float traversed_dist = aabb_t_minmax.x;
-
-        uint3 voxel_coord = calc_voxel_coord(voxel_grid_info, raymarch_pos);
-        uint voxel_value = 0;
-        float transmittance = 1;
-        uint32_t iters = 0;
-
-        [loop]
-        while (iters < 1000 && traversed_dist <= raymarch_dist && (k_debug_render != 1 || voxel_value == 0))
-        {
-            // @NOTE: sample before traversal to prevent samples when traveling too far.
-            voxel_value = sample_voxel_at_coord(voxel_coord);
-            if (k_debug_render == 1 && voxel_value != 0)
-                break;  // found a hit!
-
-            // March forward~!
-            float t = traverse(voxel_coord,
-                               voxel_grid_info.voxel_size,
-                               raymarch_pos,
-                               raymarch_dir,
-                               one_over_raymarch_dir);
-            t = min(t, max(0, raymarch_dist - traversed_dist) + 1e-3);
-
-            raymarch_pos += (raymarch_dir * t);
-            traversed_dist += t;
-
-            if (voxel_value != 0)
-            {
-                // Mix in density.
-                const float k_voxel_density = 0.1;
-                const float light_absorption_through_cloud = 0.2;
-
-                const float d = (k_voxel_density * t * light_absorption_through_cloud);
-
-                // lightEnergy += density * stepSize * transmittance * (1.0 - exp(-d * 2.0)) * inScatterTransmittance * phaseValue;       // Beer's-Powder approximation (https://www.guerrilla-games.com/media/News/Files/The-Real-time-Volumetric-Cloudscapes-of-Horizon-Zero-Dawn.pdf PAGE 64)
-                transmittance *= exp(-d);
-
-                if (transmittance < 1e-2)
-                    break;
-            }
-
-            iters++;
-        }
-
-        if (k_debug_render == 0)
-        {
-            // Normal render.
-            dest_image.Store(thread_idx.xy, float4(1, 0, 1, 1));  // @TODO: just put out error color.
-        }
-        else if (k_debug_render == 1)
-        {
-            // @DEBUG: just write a debug value of the collided voxel.
-            dest_image.Store(thread_idx.xy,
-                            float4((float)voxel_coord.x / (float)voxel_grid_info.grid_dimensions.x,
-                                   (float)voxel_coord.y / (float)voxel_grid_info.grid_dimensions.y,
-                                   (float)voxel_coord.z / (float)voxel_grid_info.grid_dimensions.z,
-                                   voxel_value == 0 ? 0 : 1));
-        }
-        else if (k_debug_render == 2)
-        {
-            // @DEBUG: show transmittance as fluffy green ball.
-            // dest_image.Store(thread_idx.xy,
-            //                 float4(float3(raymarch_dist / 3000.0),
-            //                        1));
-            // dest_image.Store(thread_idx.xy,
-            //                 float4(float3(iters / 1000.0),
-            //                        1));
-            dest_image.Store(thread_idx.xy,
-                            float4(0.5,
-                                   0.75,
-                                   0.25,
-                                   1.0 - transmittance));
-        }
+        dest_image.Store(uint3(thread_idx.xy, lut_depth_slice_idx), float4(color, 1));
     }
 }

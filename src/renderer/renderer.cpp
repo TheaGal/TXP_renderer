@@ -17,6 +17,7 @@
 #include "render_object/render_object.h"
 #include "render_object/skeletal_animator.h"
 #include "renderer/types.h"
+#include "shader/shader_atmospheric_scattering.h"
 #include "shader/shader_basic_diffuse.h"
 #include "shader/shader_clouds.h"
 #include "shader/shader_debug_color_grad_line.h"
@@ -134,6 +135,7 @@ struct Renderer::Impl
     std::unique_ptr<Shader::Shader_debug_color_grad_line> shad_debug_color_grad_line;
     std::unique_ptr<Shader::Shader_debug_color_wireframe> shad_debug_color_wireframe;
     std::unique_ptr<Shader::Shader_clouds> shad_clouds;
+    std::unique_ptr<Shader::Shader_atmospheric_scattering> shad_atmospheric_scattering;
     std::unique_ptr<Shader::Shader_sprite> shad_sprite;
     std::unique_ptr<Shader::Shader_postprocess> shad_postprocess;
 
@@ -615,6 +617,8 @@ void Renderer::build()
                                                                m.render_model_data_collection,
                                                                g.get_impl());
     m.shad_clouds = std::make_unique<Shader::Shader_clouds>(g.get_impl());
+    m.shad_atmospheric_scattering =
+        std::make_unique<Shader::Shader_atmospheric_scattering>(g.get_impl());
     m.shad_sprite =
         std::make_unique<Shader::Shader_sprite>(m.render_model_data_collection, g.get_impl());
     m.shad_postprocess = std::make_unique<Shader::Shader_postprocess>(g.get_impl());

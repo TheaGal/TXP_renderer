@@ -34,9 +34,9 @@ namespace Shader
 /// Struct for push constants.
 struct Shader_atmospheric_scattering_push_constants  // @TODO: move this to gfx_vulkan_impl!!!  @AMEND: what is this message????????
 {
-    mat4 inv_cam_projview;
-    vec3 voxel_grid_origin;
-    float_t voxel_size;
+    vec3 cam_position;
+    float_t atmosphere_height;
+    uint32_t lut_depth_slice_idx;
 };
 
 
@@ -67,8 +67,7 @@ struct Shader_atmospheric_scattering::Impl
             VK_SHADER_STAGE_COMPUTE_BIT,
             0);
 
-        // Defer building descriptors.
-        shader_pipeline.is_descriptor_set_valid = false;
+        build_descriptor();
 
         ////////////////////////////////////////////////////////////////////////////////////////////
         // Pipeline.
@@ -125,48 +124,10 @@ struct Shader_atmospheric_scattering::Impl
 
         // Cleanup.
         vkDestroyShaderModule(device, shader_module, nullptr);
-
-        ////////////////////////////////////////////////////////////////////////////////////////////
-        // Create volume texture.
-        constexpr VkExtent3D k_cloud_volume_extent{ 256, 32, 256 };
-        static uint8_t cloud_volume_data[k_cloud_volume_extent.width][k_cloud_volume_extent.height]
-                                        [k_cloud_volume_extent.depth];  // marked static to prevent stack overflow
-        for (size_t x = 0; x < k_cloud_volume_extent.width; x++)
-            for (size_t y = 0; y < k_cloud_volume_extent.height; y++)
-                for (size_t z = 0; z < k_cloud_volume_extent.depth; z++)
-                {
-                    static vec4s my_sphere{ 128, 16, 128, 16 };
-                    cloud_volume_data[x][y][z] =
-                        glm_clamp_zo(1.0f - (glm_vec3_distance(vec3{ static_cast<float_t>(x),
-                                                                     static_cast<float_t>(y),
-                                                                     static_cast<float_t>(z) },
-                                                               my_sphere.raw) /
-                                             my_sphere.w)) *
-                        255;
-                }
-
-        #define CLOUD_VOLUME_IMAGE_USE_COMPRESSED_IMAGE_FORMAT 0
-
-        cloud_volume_image = Vk_Image::Allocated_image::create_image_3d(
-        #if CLOUD_VOLUME_IMAGE_USE_COMPRESSED_IMAGE_FORMAT
-            VK_FORMAT_BC4_UNORM_BLOCK,
-        #else
-            VK_FORMAT_R8_UNORM,
-        #endif  // CLOUD_VOLUME_IMAGE_USE_COMPRESSED_IMAGE_FORMAT
-            k_cloud_volume_extent,
-            VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
-
-        cloud_volume_image.upload_data_to_image(device,
-                                                allocator,
-                                                g.gfx.graphics_queue,
-                                                g.gfx.graphics_queue_family_idx,
-                                                cloud_volume_data,
-                                                sizeof(cloud_volume_data));
     }
 
     ~Impl()
     {
-        cloud_volume_image.teardown();
         vkDestroyPipelineLayout(device, shader_pipeline.pipeline_layout, nullptr);
         vkDestroyPipeline(device, shader_pipeline.pipeline, nullptr);
     }
@@ -179,18 +140,12 @@ struct Shader_atmospheric_scattering::Impl
 
         // Reallocate.
         sp.descriptor_set_images.clear();
-        sp.descriptor_set_images.reserve(3);
+        sp.descriptor_set_images.reserve(1);
 
         // Build descriptors.
-        size_t const render_view_idx{ 0 };
-        auto& render_view{ g.render_views[render_view_idx] };
+        sp.descriptor_set_images.emplace_back(&g.atmospheric_scattering_lut_image.get_image());
 
-        // Insert image refs.
-        sp.descriptor_set_images.emplace_back(&cloud_volume_image.get_image());
-        sp.descriptor_set_images.emplace_back(&render_view.depth_image.get_image());
-        sp.descriptor_set_images.emplace_back(&g.clouds_image.get_image());
-
-        sp.destination_image = &g.clouds_image.get_image();
+        sp.destination_image = &g.atmospheric_scattering_lut_image.get_image();
 
         // Allocate needed descriptors.
         if (sp.descriptor_set == VK_NULL_HANDLE)
@@ -200,9 +155,7 @@ struct Shader_atmospheric_scattering::Impl
 
         // Write descriptors.
         std::vector<std::pair<VkImageView, VkDescriptorType>> const image_views_w_desc_type{
-            { cloud_volume_image.get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
-            { render_view.depth_image.get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
-            { g.clouds_image.get_image_view(), VK_DESCRIPTOR_TYPE_STORAGE_IMAGE },
+            { g.atmospheric_scattering_lut_image.get_image_view(), VK_DESCRIPTOR_TYPE_STORAGE_IMAGE },
         };
 
         std::vector<VkDescriptorImageInfo> desc_image_infos;
@@ -234,9 +187,6 @@ struct Shader_atmospheric_scattering::Impl
                                desc_image_writes.data(),
                                0,
                                nullptr);
-
-        // Finished.
-        sp.is_descriptor_set_valid = true;
     }
 
 
@@ -246,6 +196,8 @@ struct Shader_atmospheric_scattering::Impl
 
     std::string compute_entry_point_name;
     VkExtent3D thread_grp_sizes;
+
+    uint32_t cur_lut_depth_slice_idx{ 0 };
 
     /// Shader pipeline info for this shader.
     struct Shader_pipeline
@@ -279,11 +231,6 @@ void Shader_atmospheric_scattering::compute(Camera_internal const& camera, void*
     auto& render_view{ *static_cast<Graphics::Impl::Render_view_data*>(render_view_param) };
     assert(render_view.render_view_idx == 0);
 
-    if (!p.shader_pipeline.is_descriptor_set_valid)
-    {
-        p.build_descriptor();
-    }
-
     auto& gqcb{ p.g.get_current_frame().graphics_queue_command_buffer };
     auto cmd{ gqcb.get() };
 
@@ -309,15 +256,21 @@ void Shader_atmospheric_scattering::compute(Camera_internal const& camera, void*
         1, &p.shader_pipeline.descriptor_set,
         0, nullptr);
 
+    rvec3 cam_position;
+    camera.get_position(render_view.render_view_idx, cam_position);
+
     Shader_atmospheric_scattering_push_constants push_consts;
-    glm_mat4_mul(
-        const_cast<vec4*>(camera.get_calcd_cam_matrices()[render_view.render_view_idx].projection),
-        const_cast<vec4*>(camera.get_calcd_cam_matrices()[render_view.render_view_idx].view),
-        push_consts.inv_cam_projview);
-    glm_mat4_inv(push_consts.inv_cam_projview, push_consts.inv_cam_projview);
-    glm_vec3_copy(vec3{ -1000, 0, -1000 }, push_consts.voxel_grid_origin);
-    // glm_vec3_copy(vec3{ 0, 0, 0 }, push_consts.voxel_grid_origin);
-    push_consts.voxel_size = 8;
+    btglm_rvec3_to_vec3(cam_position, push_consts.cam_position);
+    push_consts.atmosphere_height = 10'400;  // @HARDCODE
+    push_consts.lut_depth_slice_idx = p.cur_lut_depth_slice_idx;
+
+    // Sanity check.
+    if (!glm_eq(cam_position[0], push_consts.cam_position[0]) ||
+        !glm_eq(cam_position[1], push_consts.cam_position[1]) ||
+        !glm_eq(cam_position[2], push_consts.cam_position[2]))
+    {
+        throw std::runtime_error("you need to figure out the rvec3->vec3 conversion for the cam position here!!");
+    }
 
     vkCmdPushConstants(cmd,
                        p.shader_pipeline.pipeline_layout,
@@ -339,7 +292,15 @@ void Shader_atmospheric_scattering::compute(Camera_internal const& camera, void*
                               thread_group_sizes.depth);
         };
 
-    k_cmd_dispatch_fn(cmd, p.g.clouds_image.get_extent(), p.thread_grp_sizes);
+    auto compute_extent{ p.g.atmospheric_scattering_lut_image.get_extent() };
+
+    uint32_t const lut_depth_slices{ compute_extent.depth };
+    compute_extent.depth = 1;  // only evaluate one depth slice at a time
+
+    k_cmd_dispatch_fn(cmd, compute_extent, p.thread_grp_sizes);
+
+    // Increment lut slice index.
+    p.cur_lut_depth_slice_idx = ((p.cur_lut_depth_slice_idx + 1) % lut_depth_slices);
 
     // @NOTE: this gets transitioned before next image use, so no need for a
     //        `wait_until_completion()` step.
