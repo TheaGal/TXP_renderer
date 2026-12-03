@@ -769,6 +769,26 @@ void imgui_render_graph_resources_window_content(
     #endif  // TXP_GFX_BACKEND_VULKAN
     }
 
+    if (ImGui::CollapsingHeader("Atmospheric scattering LUT"))
+    {
+    #if TXP_GFX_BACKEND_VULKAN
+        ImGui::Text("%s", "VK_EXT_image_2d_view_of_3d required (will not implement)");
+    #if 0 // @NOTE: VK_EXT_image_2d_view_of_3d required (will not implement)
+        uint32_t idx{ 0 };
+        for (auto descriptor : image_content.atmospheric_scattering_lut_image_slice_descriptors)
+        {
+            if (idx > 0)
+                ImGui::Separator();
+
+            ImGui::Text("atmos_scat_lut[%u]", idx);
+            ImGui::Image((ImTextureRef)descriptor, ImVec2(128, 32));
+
+            idx++;
+        }
+    #endif // 0
+    #endif  // TXP_GFX_BACKEND_VULKAN
+    }
+
     ImGui::End();
 }
 

@@ -32,6 +32,9 @@ struct Render_view_image_content  // @TODO: get this renamed
 #if TXP_GFX_BACKEND_VULKAN
     std::vector<VkDescriptorSet> content_image_descriptors;
     VkDescriptorSet shadow_atlas_image_descriptor;
+    #if 0 // @NOTE: VK_EXT_image_2d_view_of_3d required (will not implement)
+    std::vector<VkDescriptorSet> atmospheric_scattering_lut_image_slice_descriptors;
+    #endif // 0
 #endif // TXP_GFX_BACKEND_VULKAN
 };
 

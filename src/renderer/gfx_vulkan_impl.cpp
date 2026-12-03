@@ -423,6 +423,130 @@ VkSemaphore Graphics::Impl::get_current_swapchain_submit_semaphore()
     return gfx.swapchain_submit_semaphores[current_swapchain_image_idx];
 }
 
+#if 0 // @NOTE: VK_EXT_image_2d_view_of_3d required (will not implement)
+void Graphics::Impl::create_debug_atmospheric_scattering_lut_texture_descriptors()
+{
+    VkResult err;
+
+    // Create texture sampler.
+    VkSamplerCreateInfo sampler_info{
+        .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+        .magFilter = VK_FILTER_NEAREST,
+        .minFilter = VK_FILTER_NEAREST,
+        .mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST,
+        .anisotropyEnable = VK_FALSE,
+        .maxLod = 1,
+    };
+
+    err = vkCreateSampler(gfx.device,
+                          &sampler_info,
+                          nullptr,
+                          &debug_atmospheric_scattering_lut_image_slice_sampler);
+    if (err)
+        throw std::runtime_error("Failed to create VK sampler.");
+
+    // Create image view for viewing one slice.
+    VkImageViewCreateInfo img_view_info{
+        .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+        .pNext = nullptr,
+        .image = new_img.m_image.get(),
+        .viewType = VK_IMAGE_VIEW_TYPE_2D,
+        .format = atmospheric_scattering_lut_image.get_format(),
+        // .components = ,  @CHECK: what is this? (I'm curious)
+        .subresourceRange = VkImageSubresourceRange{
+            .aspectMask     = VK_IMAGE_ASPECT_COLOR_BIT,
+            .baseMipLevel   = 0,
+            .levelCount     = 1,
+            .baseArrayLayer = 0,
+            .layerCount     = 1,
+        },
+    };
+
+    err = vkCreateImageView(s_device,
+                            &img_view_info,
+                            nullptr,
+                            &new_img.m_image_view);
+
+    // // Create descriptors.
+    // std::array<VkDescriptorImageInfo, 1> desc_img_infos{
+    //     VkDescriptorImageInfo{
+    //         .sampler = shadow_atlas_texture_image_sampler,
+    //         .imageView = shadow_atlas_texture_image.get_image_view(),
+    //         .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+    //     },
+    // };
+
+    // // Descriptor layouts.
+    // using Descriptor_type_info = Graphics::Impl::Descriptor_type_info;
+
+    // shadow_atlas_texture_descriptor_layout = build_descriptor_layout(
+    //     {
+    //         { 0,
+    //           Descriptor_type_info{
+    //               .descriptor_type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+    //           } },
+    //     },
+    //     VK_SHADER_STAGE_FRAGMENT_BIT,
+    //     0);
+
+    // // Descriptor.
+    // shadow_atlas_texture_descriptor_set =
+    //     global_descriptor_allocator.allocate(shadow_atlas_texture_descriptor_layout);
+
+    // std::array<VkWriteDescriptorSet, 1> imgs_writes{
+    //     VkWriteDescriptorSet{
+    //         .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+    //         .dstSet = shadow_atlas_texture_descriptor_set,
+    //         .dstBinding = 0,
+    //         .descriptorCount = 1,
+    //         .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+    //         .pImageInfo = &desc_img_infos[0],
+    //     },
+    // };
+    // vkUpdateDescriptorSets(gfx.device, imgs_writes.size(), imgs_writes.data(), 0, nullptr);
+
+    // // Shadow atlas entries.
+    // auto const add_shadow_atlas_entry_fn =
+    //     [this](size_t shadow_idx, ivec2 atlas_pos, ivec2 atlas_extent, uint32_t pcf_radius) {
+    //         glm_ivec2_copy(atlas_pos, shadow_atlas_entries[shadow_idx].atlas_pos);
+    //         glm_ivec2_copy(atlas_extent, shadow_atlas_entries[shadow_idx].atlas_extent);
+    //         shadow_atlas_entries[shadow_idx].pcf_radius = pcf_radius;
+
+    //         for (auto& frame : frames)
+    //         {
+    //             auto& light_data{ *static_cast<gpu_type::Lighting_data*>(
+    //                 frame.lighting_data_buffer.get_p_mapped_data()) };
+
+    //             constexpr VkExtent2D k_atlas_extent{ 4096, 4096 };  // @COPYPASTA
+
+    //             light_data.directional_shadows[shadow_idx].shadow_atlas_uv_min[0] =
+    //                 (static_cast<float_t>(atlas_pos[0]) / k_atlas_extent.width);
+    //             light_data.directional_shadows[shadow_idx].shadow_atlas_uv_min[1] =
+    //                 (static_cast<float_t>(atlas_pos[1]) / k_atlas_extent.height);
+
+    //             light_data.directional_shadows[shadow_idx].shadow_atlas_uv_max[0] =
+    //                 (static_cast<float_t>(atlas_pos[0] + atlas_extent[0]) / k_atlas_extent.width);
+    //             light_data.directional_shadows[shadow_idx].shadow_atlas_uv_max[1] =
+    //                 (static_cast<float_t>(atlas_pos[1] + atlas_extent[1]) / k_atlas_extent.height);
+
+    //             light_data.directional_shadows[shadow_idx].pcf_radius = pcf_radius;
+    //         }
+    //     };
+
+    // // @HARDCODE: 1 is sharper and has less peter panning, but you can see the individual shadow
+    // //            texels. 2 is opposite  -Thea 2026/11/21
+    // // @NOTE: in the shader, the pcf gets 0.5 added to it which gives a little more softness
+    // //        (similar to 2) without introducing any acne (bypasses the biasing), so 1 is probably
+    // //        the best option since 0 doesn't look good.  -Thea 2026/11/21
+    // constexpr uint32_t k_pcf_radius{ 1 };
+
+    // add_shadow_atlas_entry_fn(0, ivec2{ 0, 0 }, ivec2{ 1024, 1024 }, k_pcf_radius);
+    // add_shadow_atlas_entry_fn(1, ivec2{ 1024, 0 }, ivec2{ 1024, 1024 }, k_pcf_radius);
+    // add_shadow_atlas_entry_fn(2, ivec2{ 2048, 0 }, ivec2{ 1024, 1024 }, k_pcf_radius);
+    // add_shadow_atlas_entry_fn(3, ivec2{ 3072, 0 }, ivec2{ 1024, 1024 }, k_pcf_radius);
+}
+#endif // 0
+
 
 void Graphics::Impl::init_vulkan_instance()
 {
@@ -1836,13 +1960,20 @@ void Graphics::Impl::build_imgui_contents(Camera_internal& camera,
     ImGuizmo::BeginFrame();
 
     editor_content::Render_view_image_content render_view_image_content;
+
     render_view_image_content.content_image_descriptors.reserve(render_views.size());
     for (auto const& rv : render_views)
     {
         render_view_image_content.content_image_descriptors.emplace_back(
             rv.imgui_destination_image_descriptor);
     }
+
     render_view_image_content.shadow_atlas_image_descriptor = shadow_atlas_texture_descriptor_set;
+
+#if 0 // @NOTE: VK_EXT_image_2d_view_of_3d required (will not implement)
+    render_view_image_content.atmospheric_scattering_lut_image_slice_descriptors =
+        debug_atmospheric_scattering_lut_image_slice_descriptors;
+#endif // 0
 
     editor_content::build_content(load_cam_orient_settings_flag,
                                   settings,
@@ -2028,6 +2159,7 @@ void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& 
                 VK_FORMAT_R16G16B16A16_SFLOAT,
                 VkExtent3D{ 128, 32, 32 },  // @HARDCODE
                 VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT);
+            BT::date_deadline(2027, 1, 1);  // @TODO: make a better plan for how resources like this can live with hardcoded image size and then do fine (probably dont wanna get recreated or maybe ya do!)
 
             // Create UI image.
             ui_image = Vk_Image::Allocated_image::create_image_2d(
@@ -2226,6 +2358,15 @@ void Graphics::Impl::set_directional_light(vec3 const direction,
 
     glm_vec4_copy(const_cast<float_t*>(directional_shadow_split_band_widths),
                   light_data.directional_shadow_split_band_widths);
+}
+
+void Graphics::Impl::get_directional_light_direction(vec3 out_direction) const
+{
+    auto const& light_data{ *static_cast<gpu_type::Lighting_data*>(
+        const_cast<Impl*>(this)->get_current_frame().lighting_data_buffer.get_p_mapped_data()) };
+
+    glm_vec3_copy(const_cast<float_t*>(light_data.directional_light.direction_xyz_intensity_w),
+                  out_direction);
 }
 
 void Graphics::Impl::clear_point_light_list()

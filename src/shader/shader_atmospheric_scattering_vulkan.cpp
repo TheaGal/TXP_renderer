@@ -35,8 +35,14 @@ namespace Shader
 struct Shader_atmospheric_scattering_push_constants  // @TODO: move this to gfx_vulkan_impl!!!  @AMEND: what is this message????????
 {
     vec3 cam_position;
-    float_t atmosphere_height;
+    float_t cam_z_far;
+
     uint32_t lut_depth_slice_idx;
+    float_t atmosphere_height;
+    float_t sun_radius;
+    float_t pad0;
+
+    vec3 sun_direction;
 };
 
 
@@ -60,14 +66,13 @@ struct Shader_atmospheric_scattering::Impl
         // Descriptor layouts.
         shader_pipeline.descriptor_layout = g.build_descriptor_layout(
             {
-                { 0, { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE } },
-                { 1, { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE } },
-                { 2, { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE } },
+                { 0, { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE } },
             },
             VK_SHADER_STAGE_COMPUTE_BIT,
             0);
 
-        build_descriptor();
+        // Defer building descriptors.
+        shader_pipeline.is_descriptor_set_valid = false;
 
         ////////////////////////////////////////////////////////////////////////////////////////////
         // Pipeline.
@@ -187,6 +192,9 @@ struct Shader_atmospheric_scattering::Impl
                                desc_image_writes.data(),
                                0,
                                nullptr);
+
+        // Finished.
+        sp.is_descriptor_set_valid = true;
     }
 
 
@@ -198,6 +206,7 @@ struct Shader_atmospheric_scattering::Impl
     VkExtent3D thread_grp_sizes;
 
     uint32_t cur_lut_depth_slice_idx{ 0 };
+    vec3 cur_sun_direction;
 
     /// Shader pipeline info for this shader.
     struct Shader_pipeline
@@ -209,6 +218,8 @@ struct Shader_atmospheric_scattering::Impl
 
         std::vector<Vk_Image::Image*> descriptor_set_images;
         Vk_Image::Image* destination_image;
+
+        bool is_descriptor_set_valid;
     } shader_pipeline;
 };
 
@@ -230,6 +241,11 @@ void Shader_atmospheric_scattering::compute(Camera_internal const& camera, void*
 
     auto& render_view{ *static_cast<Graphics::Impl::Render_view_data*>(render_view_param) };
     assert(render_view.render_view_idx == 0);
+
+    if (!p.shader_pipeline.is_descriptor_set_valid)
+    {
+        p.build_descriptor();
+    }
 
     auto& gqcb{ p.g.get_current_frame().graphics_queue_command_buffer };
     auto cmd{ gqcb.get() };
@@ -259,10 +275,21 @@ void Shader_atmospheric_scattering::compute(Camera_internal const& camera, void*
     rvec3 cam_position;
     camera.get_position(render_view.render_view_idx, cam_position);
 
+    vec2 cam_znear_zfar;
+    camera.get_main_cam_znear_zfar(cam_znear_zfar);
+
+    if (p.cur_lut_depth_slice_idx == 0)
+    {
+        p.g.get_directional_light_direction(p.cur_sun_direction);
+    }
+
     Shader_atmospheric_scattering_push_constants push_consts;
     btglm_rvec3_to_vec3(cam_position, push_consts.cam_position);
-    push_consts.atmosphere_height = 10'400;  // @HARDCODE
+    push_consts.cam_z_far = cam_znear_zfar[1];
     push_consts.lut_depth_slice_idx = p.cur_lut_depth_slice_idx;
+    push_consts.atmosphere_height = 10'400;  // @HARDCODE
+    push_consts.sun_radius = 0.15;  // @HARDCODE
+    glm_vec3_copy(p.cur_sun_direction, push_consts.sun_direction);
 
     // Sanity check.
     if (!glm_eq(cam_position[0], push_consts.cam_position[0]) ||

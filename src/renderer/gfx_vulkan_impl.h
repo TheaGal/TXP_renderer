@@ -460,6 +460,16 @@ struct Graphics::Impl
     /// Atmospheric scattering LUT image data.
     Vk_Image::Allocated_image atmospheric_scattering_lut_image;
 
+#if 0 // @NOTE: VK_EXT_image_2d_view_of_3d required (will not implement)
+    VkSampler debug_atmospheric_scattering_lut_image_slice_sampler;
+    std::vector<VkImageView> debug_atmospheric_scattering_lut_image_slice_image_views;
+
+    std::vector<VkDescriptorSet> debug_atmospheric_scattering_lut_image_slice_descriptors;
+    VkDescriptorSetLayout debug_atmospheric_scattering_lut_image_slice_descriptor_layout;
+
+    void create_debug_atmospheric_scattering_lut_texture_descriptors();  // @TODO: move this to better spot?
+#endif // 0
+
     /// UI image data.
     Vk_Image::Allocated_image ui_image;
 
@@ -768,6 +778,9 @@ struct Graphics::Impl
                                vec2 const main_cam_znear_zfar,
                                vec4 const directional_shadow_splits,
                                vec4 const directional_shadow_split_band_widths);
+    
+    /// Gets directional light direction.
+    void get_directional_light_direction(vec3 out_direction) const;
 
     /// Resets the writing to lights buffer.
     void clear_point_light_list();

@@ -7,16 +7,28 @@ cbuffer Uniforms
 
 
 static const float3 SUN_BASE_COLOR = float3(1.0, 0.79, 0.43);
+
 #define PI 3.1415926535897932384626433832795
-#define iSteps 16
+
+// @NOTE: since amortized, this is only going to do 1 i_step
+#define iSteps 1
 #define jSteps 8
+
+
+float3 calc_ray_world(float2 uv)
+{
+    const float euler_angle_x = lerp(radians(-90), radians(90), uv.x);
+    const float euler_angle_y = lerp(radians(0), radians(360), uv.y);
+
+    return normalize(float3(cos(euler_angle_y), sin(euler_angle_x), sin(euler_angle_y)));
+}
 
 
 float2 rsi(float3 r0, float3 rd, float sr)
 {
     // RSI from https://gamedev.stackexchange.com/questions/96459/fast-ray-sphere-collision-code
     float b = dot(r0, rd);
-    float c = dot(r0, r0) - sr * sr;
+    float c = dot(r0, r0) - (sr * sr);
 
     // Exit if r's origin outside s (c > 0) and r pointing away from s (b > 0)
     if (c > 0.0 && b > 0)
@@ -67,7 +79,7 @@ float4 atmosphere_define_depth(float3 r, float3 r0, float iStepSize, float3 pSun
         // Calculate the height of the sample.
         float iPosLength = length(iPos);
         if (iPosLength > rAtmos)
-            continue;       // @NOTE: when outside the atmosphere's sphere, this number gets bonkers. Best just to cancel any calculations if this'll happen here.
+            continue;  // @NOTE: when outside the atmosphere's sphere, this number gets bonkers. Best just to cancel any calculations if this'll happen here.
 
         float iHeight = iPosLength - rPlanet;
 
@@ -141,17 +153,17 @@ float4 atmosphere_define_depth(float3 r, float3 r0, float iStepSize, float3 pSun
 }
 
 
-float3 atmosphere(float3 r, float3 r0, float2 isectPlanet, float3 pSun, float iSun, float rPlanet, float rAtmos, float3 kRlh, float kMie, float shRlh, float shMie, float g)
+float3 atmosphere(float3 r, float3 r0, float2 sample_range, float2 isectPlanet, float3 pSun, float iSun, float rPlanet, float rAtmos, float3 kRlh, float kMie, float shRlh, float shMie, float g)
 {
     // Normalize the sun and view directions.
     r = normalize(r);
     pSun = normalize(pSun);
 
     // Calculate the step size of the primary ray.
-    float2 p = rsi(r0, r, rAtmos);
+    float2 p = sample_range;  // since this is amortized, only do the assigned region
     p.y = min(p.y, isectPlanet.x);
 
-    // Get r0 to match up with the atmosphere's edge
+    // Get r0 to match up with the sample range's edge.
     r0 = r0 + r * p.x;
     p.y -= p.x;
     p.x = 0.0;
@@ -161,113 +173,14 @@ float3 atmosphere(float3 r, float3 r0, float2 isectPlanet, float3 pSun, float iS
 }
 
 
-#if 0
-void main()  // fragment
-{
-    // @TODO: make these uniforms
-    float3 mainCameraPosition = float3(0.0, 0.0, 0.0);
-    mat3 nightSkyTransform = mat3(1.0);
-
-    // START
-    float3 ray_world = normalize(inUVW);
-
-    const float3 r0 = mainCameraPosition + float3(0, 6376e2, 0);
-    const float rPlanet = 6361e2;  // 6365e2;
-    const float rAtmos  = 6465e2;
-
-    //
-    // Render the night sky
-    //
-    float2 isectPlanet = rsi(r0, ray_world, rPlanet);
-
-        float3 color = atmosphere(
-            ray_world,                        // normalized ray direction
-            r0,                                // ray origin
-            isectPlanet,                    // Intersection with the planet
-            consts.lightDir.xyz,                      // position of the sun
-            22.0,                           // intensity of the sun
-            rPlanet,                        // radius of the planet in meters
-            rAtmos,                         // radius of the atmosphere in meters
-            float3(5.5e-6, 13.0e-6, 22.4e-6), // Rayleigh scattering coefficient
-            21e-6,                          // Mie scattering coefficient
-            8e3,                            // Rayleigh scale height
-            1.2e3,                          // Mie scale height
-            0.758                           // Mie preferred scattering direction
-        );
-
-    // Apply exposure
-    color = 1.0 - exp(-color);
-
-    // Render sun (use sun_alpha to change if sun appears or not)
-    float _sunRadius = length(normalize(ray_world) - normalize(consts.lightDir.xyz));
-    if(_sunRadius < consts.sunRadius)
-    {
-        _sunRadius /= consts.sunRadius;
-        float smoothRadius = smoothstep(0, 1, 0.1 / _sunRadius - 0.1);
-        color = mix(color, SUN_BASE_COLOR * 4.0, smoothRadius * consts.sun_alpha);
-    }
-
-    outColor = float4(color, 1);
-}
-#endif // 0
-
-
-
-
-
-
-
-
-
-#if 0
-
-#version 450
-
-layout (location = 0) in float3 inPos;
-
-layout(push_constant) uniform PushConsts {
-    layout (offset = 0) mat4 mvp;
-} pushConsts;
-
-layout (location = 0) out float3 outUVW;
-
-out gl_PerVertex {
-    float4 gl_Position;
-};
-
-void main()  // vertex
-{
-    outUVW = inPos;
-    gl_Position = pushConsts.mvp * float4(inPos.xyz, 1.0);
-}
-
-#endif // 0
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 [shader("compute")]
 [numthreads(32, 32, 1)]
-void compute_main(uniform float3 cam_position,
+void compute_main(uniform float3 cam_position,  // @TODO: take this out? just having fixed cam position could be good (if no space levels)  @REPLY: just make these static depending on the area (so hardcoded cam position)... or ig you could try it with the unfixed cam position
+                  uniform float cam_z_far,
                   uniform float atmosphere_height,
                   uniform uint32_t lut_depth_slice_idx,
-                  uniform float3 sun_direction,
                   uniform float sun_radius,
+                  uniform float3 sun_direction,
                   uint3 thread_idx : SV_DispatchThreadID,
                   uint3 local_thread_idx : SV_GroupThreadID)
 {
@@ -283,12 +196,16 @@ void compute_main(uniform float3 cam_position,
         thread_idx.y < dest_image_h &&
         lut_depth_slice_idx < dest_image_d)
     {
-        const float3 ray_world = normalize(inUVW);
+        const float3 ray_world = calc_ray_world(float2((float)thread_idx.x / (float)dest_image_w,
+                                                       (float)thread_idx.y / (float)dest_image_h));
+        const float2 sample_range = float2((float)lut_depth_slice_idx / (float)dest_image_d,
+                                           (float)(lut_depth_slice_idx + 1) / (float)dest_image_d);
         const float2 intersect_planet = rsi(r0, ray_world, r_planet);
 
         float3 color = atmosphere(
             ray_world,                         // normalized ray direction
             r0,                                // ray origin
+            sample_range,                      // ray sample range start/end
             intersect_planet,                  // intersection with the planet
             sun_direction,                     // direction of the sun
             22.0,                              // intensity of the sun
@@ -303,13 +220,15 @@ void compute_main(uniform float3 cam_position,
 
         color = (1.0 - exp(-color));  // apply exposure
 
-        // Render sun (use sun_alpha to change if sun appears or not)
-        float sun_radius = length(normalize(ray_world) - normalize(sun_direction));
-        if(sun_radius < consts.sun_radius)
+        // Render sun (use sun_alpha to change if sun appears or not).
+        static const float sun_alpha = 1;  // @HARDCODE
+
+        float sun_dir_dist = length(normalize(ray_world) - normalize(sun_direction));
+        if (sun_dir_dist < sun_radius)
         {
-            sun_radius /= consts.sun_radius;
-            const float smoothRadius = smoothstep(0, 1, 0.1 / sun_radius - 0.1);
-            color = mix(color, SUN_BASE_COLOR * 4.0, smoothRadius * consts.sun_alpha);
+            sun_dir_dist /= sun_radius;
+            const float smoothRadius = smoothstep(0, 1, 0.1 / sun_dir_dist - 0.1);
+            color = lerp(color, SUN_BASE_COLOR * 4.0, smoothRadius * sun_alpha);
         }
 
         dest_image.Store(uint3(thread_idx.xy, lut_depth_slice_idx), float4(color, 1));
