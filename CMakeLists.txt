@@ -164,6 +164,8 @@ set(ASSET_DIR_FILES
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/__debug_color_grad_line.shadrefl
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/__debug_color_wireframe.shader
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/__debug_color_wireframe.shadrefl
+    ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/atmospheric_scattering.shader
+    ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/atmospheric_scattering.shadrefl
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/basic_diffuse.shader
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/basic_diffuse.shadrefl
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/clouds.shader
