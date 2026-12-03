@@ -134,7 +134,7 @@ float4 atmosphere_define_depth(float3 r, float3 r0, float iStepSize, float3 pSun
     // point where the pixel is on the screen) algorithm should change to reflect
     // the light that *can possibly transmit from the pixel on screen into your eye*
     // ... Which I know is technically incorrect, however hey, it fixed the problem
-    // so what I can I say. If you wanna argue with me, email me dawg.  -Timo
+    // so what I can I say. If you wanna argue with me, email me dawg.  -Thea 2023/11/24
     float transmittanceLuma = dot(transmittance, luma);  // @NOTE: takes the average of the transmittance (has some tradeoffs according to https://sebh.github.io/publications/egsr2020.pdf)
     float finalColorLuma = dot(finalColor, luma);
     return float4(finalColor, max(1.0 - 3.0 * finalColorLuma, transmittanceLuma));
