@@ -53,6 +53,11 @@ public:
 
     static Allocated_image create_image_depth_buffer(VkExtent2D extent);
 
+    static Allocated_image create_image_2d_array(VkFormat format,
+                                                 VkExtent2D extent,
+                                                 uint32_t array_layers,
+                                                 VkImageUsageFlags usage_flags);
+
     static Allocated_image create_image_3d(VkFormat format,
                                            VkExtent3D extent,
                                            VkImageUsageFlags usage_flags);
@@ -90,6 +95,8 @@ public:
 
     VkImageView get_image_view() const;
 
+    VkImageView get_image_view_of_array_layer(uint32_t const array_layer) const;
+
     VkExtent3D get_extent() const;
 
     VkFormat get_format() const;
@@ -110,7 +117,8 @@ private:
 
     bool m_initialized{ false };
     Image m_image;
-    VkImageView m_image_view;
+    VkImageView m_image_view{ VK_NULL_HANDLE };  // this is for single layer images
+    std::vector<VkImageView> m_array_image_views;  // this is for array layer images
     VmaAllocation m_allocation;
     VkExtent3D m_extent;
     VkFormat m_format;

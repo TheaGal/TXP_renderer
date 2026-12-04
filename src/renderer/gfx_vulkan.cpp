@@ -348,6 +348,32 @@ void TXP::Graphics::set_render_object_per_instance_data(
                                                  mod_mesh_ref_list_length);
 }
 
+bool TXP::Graphics::is_requesting_debug_atmospheric_scattering_slice_image_copy_next_frame() const
+{
+    return m_pimpl->is_requesting_debug_atmospheric_scattering_slice_image_copy_next_frame();
+}
+
+void TXP::Graphics::copy_atmospheric_scattering_lut_to_debug_slice_image()
+{
+    assert(m_pimpl->request_debug_atmospheric_scattering_slice_image_copy_next_frame);
+    m_pimpl->request_debug_atmospheric_scattering_slice_image_copy_next_frame = false;
+
+    m_pimpl->copy_3d_image_to_2d_array_image(
+        m_pimpl->atmospheric_scattering_lut_image.get_image(),
+        m_pimpl->atmospheric_scattering_lut_image.get_extent(),
+        m_pimpl->debug_atmospheric_scattering_lut_image.get_image());
+}
+
+void TXP::Graphics::asdfasdf()
+{
+    auto cmd{ m_pimpl->get_current_frame().graphics_queue_command_buffer.get() };
+
+    Vk_Image::Image::transition_to(cmd,
+                                   { { &m_pimpl->debug_atmospheric_scattering_lut_image.get_image(),
+                                       VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL } });
+    BT::date_deadline(2026, 12, 10);  // @TODO: delete this once you have a working volumetric fog using the atmospheric scattering
+}
+
 void TXP::Graphics::compute_light_culling()
 {
     assert(false);

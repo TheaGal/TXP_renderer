@@ -772,10 +772,14 @@ void imgui_render_graph_resources_window_content(
     if (ImGui::CollapsingHeader("Atmospheric scattering LUT"))
     {
     #if TXP_GFX_BACKEND_VULKAN
-        ImGui::Text("%s", "VK_EXT_image_2d_view_of_3d required (will not implement)");
-    #if 0 // @NOTE: VK_EXT_image_2d_view_of_3d required (will not implement)
+        ImGui::Text("%s",
+                    "WARNING: viewing this image adds a little extra overhead (transition + blit)");
+
+        image_content.request_debug_atmospheric_scattering_slice_image_copy_next_frame = true;
+
         uint32_t idx{ 0 };
-        for (auto descriptor : image_content.atmospheric_scattering_lut_image_slice_descriptors)
+        for (auto descriptor :
+             image_content.debug_atmospheric_scattering_lut_image_slice_descriptors)
         {
             if (idx > 0)
                 ImGui::Separator();
@@ -785,7 +789,6 @@ void imgui_render_graph_resources_window_content(
 
             idx++;
         }
-    #endif // 0
     #endif  // TXP_GFX_BACKEND_VULKAN
     }
 

@@ -423,10 +423,16 @@ VkSemaphore Graphics::Impl::get_current_swapchain_submit_semaphore()
     return gfx.swapchain_submit_semaphores[current_swapchain_image_idx];
 }
 
-#if 0 // @NOTE: VK_EXT_image_2d_view_of_3d required (will not implement)
 void Graphics::Impl::create_debug_atmospheric_scattering_lut_texture_descriptors()
 {
     VkResult err;
+
+    // Create debug image.
+    debug_atmospheric_scattering_lut_image = Vk_Image::Allocated_image::create_image_2d_array(
+        VK_FORMAT_R16G16B16A16_SFLOAT,
+        VkExtent2D{ 128, 32 },  // @HARDCODE: must match atmospheric_scattering_lut_image size
+        32,                     // @HARDCODE: must match atmospheric_scattering_lut_image size
+        VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
 
     // Create texture sampler.
     VkSamplerCreateInfo sampler_info{
@@ -445,107 +451,53 @@ void Graphics::Impl::create_debug_atmospheric_scattering_lut_texture_descriptors
     if (err)
         throw std::runtime_error("Failed to create VK sampler.");
 
-    // Create image view for viewing one slice.
-    VkImageViewCreateInfo img_view_info{
-        .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-        .pNext = nullptr,
-        .image = new_img.m_image.get(),
-        .viewType = VK_IMAGE_VIEW_TYPE_2D,
-        .format = atmospheric_scattering_lut_image.get_format(),
-        // .components = ,  @CHECK: what is this? (I'm curious)
-        .subresourceRange = VkImageSubresourceRange{
-            .aspectMask     = VK_IMAGE_ASPECT_COLOR_BIT,
-            .baseMipLevel   = 0,
-            .levelCount     = 1,
-            .baseArrayLayer = 0,
-            .layerCount     = 1,
-        },
-    };
+    // Create descriptors.
+    for (uint32_t i = 0; i < debug_atmospheric_scattering_lut_image.get_array_layers(); i++)
+    {
+        std::array<VkDescriptorImageInfo, 1> desc_img_infos{
+            VkDescriptorImageInfo{
+                .sampler = debug_atmospheric_scattering_lut_image_slice_sampler,
+                .imageView =
+                    debug_atmospheric_scattering_lut_image.get_image_view_of_array_layer(i),
+                .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            },
+        };
 
-    err = vkCreateImageView(s_device,
-                            &img_view_info,
-                            nullptr,
-                            &new_img.m_image_view);
+        // Descriptor layouts.
+        if (i == 0)
+        {
+            using Descriptor_type_info = Graphics::Impl::Descriptor_type_info;
 
-    // // Create descriptors.
-    // std::array<VkDescriptorImageInfo, 1> desc_img_infos{
-    //     VkDescriptorImageInfo{
-    //         .sampler = shadow_atlas_texture_image_sampler,
-    //         .imageView = shadow_atlas_texture_image.get_image_view(),
-    //         .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-    //     },
-    // };
+            debug_atmospheric_scattering_lut_image_slice_descriptor_layout =
+                build_descriptor_layout(
+                    {
+                        { 0,
+                          Descriptor_type_info{
+                              .descriptor_type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                          } },
+                    },
+                    VK_SHADER_STAGE_FRAGMENT_BIT,
+                    0);
+        }
 
-    // // Descriptor layouts.
-    // using Descriptor_type_info = Graphics::Impl::Descriptor_type_info;
+        // Descriptor.
+        debug_atmospheric_scattering_lut_image_slice_descriptors.emplace_back(
+            global_descriptor_allocator.allocate(
+                debug_atmospheric_scattering_lut_image_slice_descriptor_layout));
 
-    // shadow_atlas_texture_descriptor_layout = build_descriptor_layout(
-    //     {
-    //         { 0,
-    //           Descriptor_type_info{
-    //               .descriptor_type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-    //           } },
-    //     },
-    //     VK_SHADER_STAGE_FRAGMENT_BIT,
-    //     0);
-
-    // // Descriptor.
-    // shadow_atlas_texture_descriptor_set =
-    //     global_descriptor_allocator.allocate(shadow_atlas_texture_descriptor_layout);
-
-    // std::array<VkWriteDescriptorSet, 1> imgs_writes{
-    //     VkWriteDescriptorSet{
-    //         .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-    //         .dstSet = shadow_atlas_texture_descriptor_set,
-    //         .dstBinding = 0,
-    //         .descriptorCount = 1,
-    //         .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-    //         .pImageInfo = &desc_img_infos[0],
-    //     },
-    // };
-    // vkUpdateDescriptorSets(gfx.device, imgs_writes.size(), imgs_writes.data(), 0, nullptr);
-
-    // // Shadow atlas entries.
-    // auto const add_shadow_atlas_entry_fn =
-    //     [this](size_t shadow_idx, ivec2 atlas_pos, ivec2 atlas_extent, uint32_t pcf_radius) {
-    //         glm_ivec2_copy(atlas_pos, shadow_atlas_entries[shadow_idx].atlas_pos);
-    //         glm_ivec2_copy(atlas_extent, shadow_atlas_entries[shadow_idx].atlas_extent);
-    //         shadow_atlas_entries[shadow_idx].pcf_radius = pcf_radius;
-
-    //         for (auto& frame : frames)
-    //         {
-    //             auto& light_data{ *static_cast<gpu_type::Lighting_data*>(
-    //                 frame.lighting_data_buffer.get_p_mapped_data()) };
-
-    //             constexpr VkExtent2D k_atlas_extent{ 4096, 4096 };  // @COPYPASTA
-
-    //             light_data.directional_shadows[shadow_idx].shadow_atlas_uv_min[0] =
-    //                 (static_cast<float_t>(atlas_pos[0]) / k_atlas_extent.width);
-    //             light_data.directional_shadows[shadow_idx].shadow_atlas_uv_min[1] =
-    //                 (static_cast<float_t>(atlas_pos[1]) / k_atlas_extent.height);
-
-    //             light_data.directional_shadows[shadow_idx].shadow_atlas_uv_max[0] =
-    //                 (static_cast<float_t>(atlas_pos[0] + atlas_extent[0]) / k_atlas_extent.width);
-    //             light_data.directional_shadows[shadow_idx].shadow_atlas_uv_max[1] =
-    //                 (static_cast<float_t>(atlas_pos[1] + atlas_extent[1]) / k_atlas_extent.height);
-
-    //             light_data.directional_shadows[shadow_idx].pcf_radius = pcf_radius;
-    //         }
-    //     };
-
-    // // @HARDCODE: 1 is sharper and has less peter panning, but you can see the individual shadow
-    // //            texels. 2 is opposite  -Thea 2026/11/21
-    // // @NOTE: in the shader, the pcf gets 0.5 added to it which gives a little more softness
-    // //        (similar to 2) without introducing any acne (bypasses the biasing), so 1 is probably
-    // //        the best option since 0 doesn't look good.  -Thea 2026/11/21
-    // constexpr uint32_t k_pcf_radius{ 1 };
-
-    // add_shadow_atlas_entry_fn(0, ivec2{ 0, 0 }, ivec2{ 1024, 1024 }, k_pcf_radius);
-    // add_shadow_atlas_entry_fn(1, ivec2{ 1024, 0 }, ivec2{ 1024, 1024 }, k_pcf_radius);
-    // add_shadow_atlas_entry_fn(2, ivec2{ 2048, 0 }, ivec2{ 1024, 1024 }, k_pcf_radius);
-    // add_shadow_atlas_entry_fn(3, ivec2{ 3072, 0 }, ivec2{ 1024, 1024 }, k_pcf_radius);
+        std::array<VkWriteDescriptorSet, 1> imgs_writes{
+            VkWriteDescriptorSet{
+                .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                .dstSet = debug_atmospheric_scattering_lut_image_slice_descriptors.back(),
+                .dstBinding = 0,
+                .descriptorCount = 1,
+                .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                .pImageInfo = desc_img_infos.data(),
+            },
+        };
+        vkUpdateDescriptorSets(gfx.device, imgs_writes.size(), imgs_writes.data(), 0, nullptr);
+    }
 }
-#endif // 0
 
 
 void Graphics::Impl::init_vulkan_instance()
@@ -1184,6 +1136,9 @@ void Graphics::Impl::init_vulkan_create_descriptors()
 
     global_descriptor_allocator.init_pool(gfx.device, gfx.allocator, 10, std::move(sizes));
 
+    // Create texture descriptor for atmos LUT debug view.
+    create_debug_atmospheric_scattering_lut_texture_descriptors();
+
     // Create shadow atlas texture descriptor.
     create_shadow_atlas_texture_descriptor();
 }
@@ -1250,7 +1205,11 @@ void Graphics::Impl::destroy_vulkan()
     vkDestroySampler(gfx.device, render_view_imgui_image_sampler, nullptr);
 
     clouds_image.teardown();
+
     atmospheric_scattering_lut_image.teardown();
+    debug_atmospheric_scattering_lut_image.teardown();
+    vkDestroySampler(gfx.device, debug_atmospheric_scattering_lut_image_slice_sampler, nullptr);
+
     ui_image.teardown();
 
     shadow_atlas_texture_image.teardown();
@@ -1959,7 +1918,10 @@ void Graphics::Impl::build_imgui_contents(Camera_internal& camera,
     ImGui::NewFrame();
     ImGuizmo::BeginFrame();
 
-    editor_content::Render_view_image_content render_view_image_content;
+    editor_content::Render_view_image_content render_view_image_content{
+        .request_debug_atmospheric_scattering_slice_image_copy_next_frame =
+            request_debug_atmospheric_scattering_slice_image_copy_next_frame,
+    };
 
     render_view_image_content.content_image_descriptors.reserve(render_views.size());
     for (auto const& rv : render_views)
@@ -1970,10 +1932,8 @@ void Graphics::Impl::build_imgui_contents(Camera_internal& camera,
 
     render_view_image_content.shadow_atlas_image_descriptor = shadow_atlas_texture_descriptor_set;
 
-#if 0 // @NOTE: VK_EXT_image_2d_view_of_3d required (will not implement)
-    render_view_image_content.atmospheric_scattering_lut_image_slice_descriptors =
+    render_view_image_content.debug_atmospheric_scattering_lut_image_slice_descriptors =
         debug_atmospheric_scattering_lut_image_slice_descriptors;
-#endif // 0
 
     editor_content::build_content(load_cam_orient_settings_flag,
                                   settings,
@@ -2157,8 +2117,9 @@ void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& 
             // Create atmospheric scattering LUT image.
             atmospheric_scattering_lut_image = Vk_Image::Allocated_image::create_image_3d(
                 VK_FORMAT_R16G16B16A16_SFLOAT,
-                VkExtent3D{ 128, 32, 32 },  // @HARDCODE
-                VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT);
+                VkExtent3D{ 128, 32, 32 },         // @HARDCODE
+                VK_IMAGE_USAGE_TRANSFER_SRC_BIT |  // for copy to debug LUT image
+                    VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT);
             BT::date_deadline(2027, 1, 1);  // @TODO: make a better plan for how resources like this can live with hardcoded image size and then do fine (probably dont wanna get recreated or maybe ya do!)
 
             // Create UI image.
@@ -2461,6 +2422,11 @@ void Graphics::Impl::set_render_object_per_instance_data(
     }
 }
 
+bool Graphics::Impl::is_requesting_debug_atmospheric_scattering_slice_image_copy_next_frame() const
+{
+    return request_debug_atmospheric_scattering_slice_image_copy_next_frame;
+}
+
 bool Graphics::Impl::start_next_frame()
 {   // Wait until GPU has finished rendering last frame (of current frame index).
     auto& current_frame{ get_current_frame() };
@@ -2663,6 +2629,44 @@ void Graphics::Impl::blit_image(Vk_Image::Image& from_image,
     };
 
     vkCmdBlitImage2(cmd, &blit_info);
+}
+
+void Graphics::Impl::copy_3d_image_to_2d_array_image(Vk_Image::Image& from_image,
+                                                     VkExtent3D extent,
+                                                     Vk_Image::Image& to_image)
+{
+    auto cmd{ get_current_frame().graphics_queue_command_buffer.get() };
+
+    Vk_Image::Image::transition_to(cmd,
+                                   { { &from_image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL },
+                                     { &to_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL } });
+
+    // Copy image.
+    VkImageCopy copy_region{
+        .srcSubresource{
+            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+            .mipLevel = 0,
+            .baseArrayLayer = 0,
+            .layerCount = 1,
+        },
+        .srcOffset{ 0, 0, 0 },
+        .dstSubresource{
+            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+            .mipLevel = 0,
+            .baseArrayLayer = 0,
+            .layerCount = extent.depth,
+        },
+        .dstOffset{ 0, 0, 0 },
+        .extent = extent,
+    };
+
+    vkCmdCopyImage(cmd,
+                   from_image.get(),
+                   VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                   to_image.get(),
+                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                   1,
+                   &copy_region);
 }
 
 void Graphics::Impl::render_imgui()

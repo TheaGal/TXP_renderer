@@ -460,15 +460,14 @@ struct Graphics::Impl
     /// Atmospheric scattering LUT image data.
     Vk_Image::Allocated_image atmospheric_scattering_lut_image;
 
-#if 0 // @NOTE: VK_EXT_image_2d_view_of_3d required (will not implement)
+    bool request_debug_atmospheric_scattering_slice_image_copy_next_frame{ false };
+    Vk_Image::Allocated_image debug_atmospheric_scattering_lut_image;
     VkSampler debug_atmospheric_scattering_lut_image_slice_sampler;
-    std::vector<VkImageView> debug_atmospheric_scattering_lut_image_slice_image_views;
 
     std::vector<VkDescriptorSet> debug_atmospheric_scattering_lut_image_slice_descriptors;
     VkDescriptorSetLayout debug_atmospheric_scattering_lut_image_slice_descriptor_layout;
 
     void create_debug_atmospheric_scattering_lut_texture_descriptors();  // @TODO: move this to better spot?
-#endif // 0
 
     /// UI image data.
     Vk_Image::Allocated_image ui_image;
@@ -795,6 +794,9 @@ struct Graphics::Impl
         std::vector<Render_object_model_mesh_reference> const& model_mesh_ref_list,
         size_t mod_mesh_ref_list_length);
 
+    /// Checks for copy flag.
+    bool is_requesting_debug_atmospheric_scattering_slice_image_copy_next_frame() const;
+
     /// Retrieves next frame for rendering.
     bool start_next_frame();
 
@@ -822,6 +824,11 @@ struct Graphics::Impl
                     VkExtent3D from_extent,
                     Vk_Image::Image& to_image,
                     VkExtent3D to_extent);
+
+    void copy_3d_image_to_2d_array_image(Vk_Image::Image& from_image,
+                                         VkExtent3D extent,
+                                         Vk_Image::Image& to_image);
+
     void render_imgui();
     void present_frame_to_screen();
 

@@ -281,6 +281,16 @@ public:
         std::vector<Render_object_model_mesh_reference> const& model_mesh_ref_list,
         size_t mod_mesh_ref_list_length);
 
+    /// Checks for copy flag.
+    bool is_requesting_debug_atmospheric_scattering_slice_image_copy_next_frame() const;
+
+    /// Performs a copy.
+    void copy_atmospheric_scattering_lut_to_debug_slice_image();
+
+    /// @DEBUG
+    void asdfasdf();
+
+
     /// .
     void compute_light_culling();
 

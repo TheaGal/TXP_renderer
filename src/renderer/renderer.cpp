@@ -861,6 +861,12 @@ void Renderer::render_one_frame(float_t delta_time, UI_state* ui_state)
 
             GPU_END_PROFILE_GFX("shadows");
 
+            // Copy atmospheric scattering LUT for debug view.
+            if (g.is_requesting_debug_atmospheric_scattering_slice_image_copy_next_frame())
+            {
+                g.copy_atmospheric_scattering_lut_to_debug_slice_image();
+            }
+
             m.shad_directional_light_shadow->wait_until_completion();
         }
 
@@ -922,6 +928,11 @@ void Renderer::render_one_frame(float_t delta_time, UI_state* ui_state)
             GPU_BEGIN_PROFILE_COMPUTE("clouds");
             m.shad_clouds->compute(m.camera, render_view);
             GPU_END_PROFILE_COMPUTE("clouds");
+
+            GPU_BEGIN_PROFILE_COMPUTE("volumetric_fog");
+            g.asdfasdf();
+            // m.shad_volumetric_fog->compute(m.camera, render_view);
+            GPU_END_PROFILE_COMPUTE("volumetric_fog");
 
             GPU_BEGIN_PROFILE_COMPUTE("atmospheric_scattering");
             m.shad_atmospheric_scattering->compute(m.camera, render_view);

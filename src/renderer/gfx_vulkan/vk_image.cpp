@@ -155,6 +155,31 @@ VkImageLayout Image::get_layout()
                         VK_IMAGE_ASPECT_DEPTH_BIT);
 }
 
+/*static*/ Allocated_image Allocated_image::create_image_2d_array(VkFormat format,
+                                                                  VkExtent2D extent,
+                                                                  uint32_t array_layers,
+                                                                  VkImageUsageFlags usage_flags)
+{
+    if ((usage_flags & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0)
+        throw std::runtime_error("Usage flags has depth stencil attachment.");
+
+    return create_image(VK_IMAGE_TYPE_2D,
+                        VK_IMAGE_VIEW_TYPE_2D,
+                        format,
+                        VkExtent3D{ extent.width, extent.height, 1 },
+                        1,
+                        array_layers,
+                        VK_SAMPLE_COUNT_1_BIT,
+                        VK_IMAGE_TILING_OPTIMAL,
+                        usage_flags,
+                        VK_IMAGE_ASPECT_COLOR_BIT,
+                        VK_IMAGE_ASPECT_COLOR_BIT,
+                        -1,
+                        -1,
+                        -1,
+                        1);
+}
+
 /*static*/ Allocated_image Allocated_image::create_image_3d(VkFormat format,
                                                             VkExtent3D extent,
                                                             VkImageUsageFlags usage_flags)
@@ -236,33 +261,43 @@ VkImageLayout Image::get_layout()
         new_img.m_format = format;
         new_img.m_extent = extent;
         new_img.m_data_size = mem_requirements.size;
-        new_img.m_array_layers = mip_levels;
-        new_img.m_mip_levels = array_layers;
+        new_img.m_mip_levels = mip_levels;
+        new_img.m_array_layers = array_layers;
     }
 
-    // Create image view.
-    VkImageViewCreateInfo img_view_info{
-        .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-        .pNext = nullptr,
-        .image = new_img.m_image.get(),
-        .viewType = image_view_type,
-        .format = format,
-        // .components = ,  @CHECK: what is this? (I'm curious)
-        .subresourceRange = VkImageSubresourceRange{
-            .aspectMask     = image_view_aspect_flags,
-            .baseMipLevel   = (view_base_mip_level == -1 ? 0 : view_base_mip_level),
-            .levelCount     = (view_mip_levels == -1 ? mip_levels : view_mip_levels),
-            .baseArrayLayer = (view_base_array_layer == -1 ? 0 : view_base_array_layer),
-            .layerCount     = (view_array_layers == -1 ? array_layers : view_array_layers),
-        },
-    };
+    // Reserve multiple image views if there are multiple array layers.
+    if (array_layers > 1)
+    {
+        new_img.m_array_image_views.resize(array_layers);
+    }
 
-    err = vkCreateImageView(s_device,
-                            &img_view_info,
-                            nullptr,
-                            &new_img.m_image_view);
-    if (err)
-        throw std::runtime_error("Image view creation failed.");
+    // Create image view(s).
+    for (uint32_t i = 0; i < array_layers; i++)
+    {
+        VkImageViewCreateInfo img_view_info{
+            .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+            .pNext = nullptr,
+            .image = new_img.m_image.get(),
+            .viewType = image_view_type,
+            .format = format,
+            // .components = ,  @CHECK: what is this? (I'm curious)
+            .subresourceRange = VkImageSubresourceRange{
+                .aspectMask     = image_view_aspect_flags,
+                .baseMipLevel   = (view_base_mip_level == -1 ? 0 : view_base_mip_level),
+                .levelCount     = (view_mip_levels == -1 ? mip_levels : view_mip_levels),
+                .baseArrayLayer = (view_base_array_layer == -1 ? i : view_base_array_layer),
+                .layerCount     = (view_array_layers == -1 ? array_layers : view_array_layers),
+            },
+        };
+
+        err = vkCreateImageView(
+            s_device,
+            &img_view_info,
+            nullptr,
+            &(array_layers == 1 ? new_img.m_image_view : new_img.m_array_image_views[i]));
+        if (err)
+            throw std::runtime_error("Image view creation failed.");
+    }
 
     new_img.m_initialized = true;
 
@@ -277,7 +312,14 @@ Allocated_image::Allocated_image()
 
 void Allocated_image::teardown()
 {
-    vkDestroyImageView(s_device, m_image_view, nullptr);
+    assert(m_array_layers > 0);
+
+    if (m_array_layers == 1)
+        vkDestroyImageView(s_device, m_image_view, nullptr);
+
+    for (auto image_view : m_array_image_views)
+        vkDestroyImageView(s_device, image_view, nullptr);
+
     vmaDestroyImage(s_allocator, m_image.get(), m_allocation);
 }
 
@@ -429,7 +471,18 @@ VkImageView Allocated_image::get_image_view() const
 {
     if (!m_initialized)
         throw std::runtime_error("Uninitialized Allocated_image.");
+    if (m_array_layers > 1)
+        throw std::runtime_error("Wrong func (this is for non-array layers).");
     return m_image_view;
+}
+
+VkImageView Allocated_image::get_image_view_of_array_layer(uint32_t const array_layer) const
+{
+    if (!m_initialized)
+        throw std::runtime_error("Uninitialized Allocated_image.");
+    if (m_array_layers == 1)
+        throw std::runtime_error("Wrong func (this is for array layers).");
+    return m_array_image_views[array_layer];
 }
 
 VkExtent3D Allocated_image::get_extent() const
