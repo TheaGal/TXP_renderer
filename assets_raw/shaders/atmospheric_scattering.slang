@@ -187,8 +187,8 @@ void compute_main(uniform float3 cam_position,  // @TODO: take this out? just ha
                   uniform float cam_z_far,
                   uniform uint32_t lut_depth_slice_idx,
                   uniform float atmosphere_height,
+                  uniform float atmosphere_color_strength,
                   uniform float sun_radius,
-                  uniform float pad0,
                   uniform float3 sun_direction,
                   uint3 thread_idx : SV_DispatchThreadID,
                   uint3 local_thread_idx : SV_GroupThreadID)
@@ -252,6 +252,7 @@ void compute_main(uniform float3 cam_position,  // @TODO: take this out? just ha
             color = lerp(color, SUN_BASE_COLOR * 4.0, smoothRadius * sun_alpha);
         }
 
-        dest_image.Store(uint3(thread_idx.xy, lut_depth_slice_idx), float4(color, 1));
+        dest_image.Store(uint3(thread_idx.xy, lut_depth_slice_idx),
+                         float4(color * atmosphere_color_strength, 1));
     }
 }

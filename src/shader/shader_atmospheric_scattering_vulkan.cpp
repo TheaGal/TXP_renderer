@@ -39,8 +39,8 @@ struct Shader_atmospheric_scattering_push_constants  // @TODO: move this to gfx_
 
     uint32_t lut_depth_slice_idx;
     float_t atmosphere_height;
+    float_t atmosphere_color_strength;
     float_t sun_radius;
-    float_t pad0;
 
     vec3 sun_direction;
 };
@@ -275,6 +275,8 @@ void Shader_atmospheric_scattering::compute(Camera_internal const& camera, void*
     rvec3 cam_position;
     camera.get_position(render_view.render_view_idx, cam_position);
 
+    BT::date_deadline(2027, 1, 1);  // @TODO: make sure cam_position.y is >1e-3, also, do you like having a moving camera? it seems fine rn (2026/12/04), but how does it feel now? is it something you want to keep??
+
     vec2 cam_znear_zfar;
     camera.get_main_cam_znear_zfar(cam_znear_zfar);
 
@@ -288,6 +290,7 @@ void Shader_atmospheric_scattering::compute(Camera_internal const& camera, void*
     push_consts.cam_z_far = cam_znear_zfar[1];
     push_consts.lut_depth_slice_idx = p.cur_lut_depth_slice_idx;
     push_consts.atmosphere_height = 10'400;  // @HARDCODE
+    push_consts.atmosphere_color_strength = 100;  // @HARDCODE
     push_consts.sun_radius = 0.15;  // @HARDCODE
     glm_vec3_copy(p.cur_sun_direction, push_consts.sun_direction);
 

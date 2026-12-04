@@ -753,7 +753,7 @@ void imgui_render_graph_resources_window_content(
 
     ImGui::Begin("Render graph resources");
 
-    if (ImGui::CollapsingHeader("HDR image"))
+    if (ImGui::CollapsingHeader("HDR image", ImGuiTreeNodeFlags_DefaultOpen))
     {
     #if TXP_GFX_BACKEND_VULKAN
         ImGui::Text("TODO");
@@ -762,18 +762,18 @@ void imgui_render_graph_resources_window_content(
     #endif  // TXP_GFX_BACKEND_VULKAN
     }
 
-    if (ImGui::CollapsingHeader("Shadow atlas"))
+    if (ImGui::CollapsingHeader("Shadow atlas", ImGuiTreeNodeFlags_DefaultOpen))
     {
     #if TXP_GFX_BACKEND_VULKAN
         ImGui::Image((ImTextureRef)image_content.shadow_atlas_image_descriptor, ImVec2(512, 512));
     #endif  // TXP_GFX_BACKEND_VULKAN
     }
 
-    if (ImGui::CollapsingHeader("Atmospheric scattering LUT"))
+    if (ImGui::CollapsingHeader("Atmospheric scattering LUT", ImGuiTreeNodeFlags_DefaultOpen))
     {
     #if TXP_GFX_BACKEND_VULKAN
         ImGui::Text("%s",
-                    "WARNING: viewing this image adds a little extra overhead (transition + blit)");
+                    "WARNING: viewing this image adds a little extra overhead (transition + copy)");
 
         image_content.request_debug_atmospheric_scattering_slice_image_copy_next_frame = true;
 
@@ -781,10 +781,17 @@ void imgui_render_graph_resources_window_content(
         for (auto descriptor :
              image_content.debug_atmospheric_scattering_lut_image_slice_descriptors)
         {
-            if (idx > 0)
+            constexpr uint32_t k_elems_per_row{ 4 };
+            if (idx % k_elems_per_row == 0)
+            {
                 ImGui::Separator();
+                ImGui::Text("atmos_scat_lut[%u:%u]", idx, idx + k_elems_per_row - 1);
+            }
+            else
+            {
+                ImGui::SameLine();
+            }
 
-            ImGui::Text("atmos_scat_lut[%u]", idx);
             ImGui::Image((ImTextureRef)descriptor, ImVec2(128, 32));
 
             idx++;
