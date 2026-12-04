@@ -312,7 +312,7 @@ void TXP::Graphics::begin_rendering_render_view(size_t rend_view_idx)
     auto& color_image{ m_pimpl->render_views[rend_view_idx].color_image };
     auto& depth_image{ m_pimpl->render_views[rend_view_idx].depth_image };
 
-    m_pimpl->begin_rendering(color_image, vec4{ 0, 0, 0, 1 }, &depth_image);
+    m_pimpl->begin_rendering(color_image, vec4{ 0.0882, 0.180, 0.119, 1 }, &depth_image);
 }
 
 void TXP::Graphics::end_rendering_render_view(size_t /*rend_view_idx*/)

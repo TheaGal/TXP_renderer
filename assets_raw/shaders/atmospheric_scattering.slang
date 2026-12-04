@@ -11,7 +11,8 @@ static const float3 SUN_BASE_COLOR = float3(1.0, 0.79, 0.43);
 #define PI 3.1415926535897932384626433832795
 
 // @NOTE: since amortized, this is only going to do 1 i_step
-#define iSteps 1
+// #define iSteps 1
+#define iSteps 4
 #define jSteps 8
 
 
@@ -162,13 +163,20 @@ float3 atmosphere(float3 r, float3 r0, float2 sample_range, float2 isectPlanet, 
     // Calculate the step size of the primary ray.
     float2 p = sample_range;  // since this is amortized, only do the assigned region
     p.y = min(p.y, isectPlanet.x);
+    p.x = min(p.x, p.y);  // since `sample_range` would be >0, this needs to get min() too
 
     // Get r0 to match up with the sample range's edge.
     r0 = r0 + r * p.x;
     p.y -= p.x;
     p.x = 0.0;
 
+    // // @DEBUG
+    // return float3(sample_range.x);
+
     float iStepSize = (p.y - p.x) / float(iSteps);
+    // // @DEBUG --------------------
+    // return float3(iStepSize);
+    // // @DEBUG --------------------
     return atmosphere_define_depth(r, r0, iStepSize, pSun, iSun, rPlanet, rAtmos, kRlh, kMie, shRlh, shMie, g).rgb;
 }
 
@@ -186,9 +194,9 @@ void compute_main(uniform float3 cam_position,  // @TODO: take this out? just ha
                   uint3 local_thread_idx : SV_GroupThreadID)
 {
     static const float r_planet = 6361e2;  // @HARDCODE
-    static const float r_atmos  = (r_planet + atmosphere_height);
+    const float r_atmos = (r_planet + atmosphere_height);
 
-    static const float3 r0 = cam_position + float3(0, r_planet, 0);  // float3(0, 6376e2, 0);
+    const float3 r0 = cam_position + float3(0, r_planet, 0);  // float3(0, 6376e2, 0);
 
     uint dest_image_w, dest_image_h, dest_image_d;
     dest_image.GetDimensions(dest_image_w, dest_image_h, dest_image_d);
@@ -200,7 +208,8 @@ void compute_main(uniform float3 cam_position,  // @TODO: take this out? just ha
         const float3 ray_world = calc_ray_world(float2((float)thread_idx.x / (float)dest_image_w,
                                                        (float)thread_idx.y / (float)dest_image_h));
         const float2 sample_range = float2((float)lut_depth_slice_idx / (float)dest_image_d,
-                                           (float)(lut_depth_slice_idx + 1) / (float)dest_image_d);
+                                           (float)(lut_depth_slice_idx + 1) / (float)dest_image_d) *
+                                        cam_z_far;
         const float2 intersect_planet = rsi(r0, ray_world, r_planet);
 
         float3 color = atmosphere(
@@ -219,10 +228,21 @@ void compute_main(uniform float3 cam_position,  // @TODO: take this out? just ha
             0.758                              // Mie preferred scattering direction
         );
 
-        color = (1.0 - exp(-color));  // apply exposure
+        // // @DEBUG
+        // // dest_image.Store(uint3(thread_idx.xy, lut_depth_slice_idx), float4(cam_position / 100.0, 1));
+        // // dest_image.Store(uint3(thread_idx.xy, lut_depth_slice_idx), float4(ray_world, 1));
+        // // dest_image.Store(uint3(thread_idx.xy, lut_depth_slice_idx), float4(intersect_planet, 0, 1));
+        // // dest_image.Store(uint3(thread_idx.xy, lut_depth_slice_idx), float4(float3(sample_range.y - sample_range.x), 1));
+        // // dest_image.Store(uint3(thread_idx.xy, lut_depth_slice_idx), float4(float3((float)lut_depth_slice_idx / 32.0), 1));
+        // dest_image.Store(uint3(thread_idx.xy, lut_depth_slice_idx), float4(color, 1));
+        // return;
+
+        // @NOTE: don't need tonemapping rn bc want the raw linear values
+        // @TODO: DELETE THIS!!!
+        // color = (1.0 - exp(-color));  // apply exposure
 
         // Render sun (use sun_alpha to change if sun appears or not).
-        static const float sun_alpha = 1;  // @HARDCODE
+        static const float sun_alpha = 0;  // 1;  // @HARDCODE
 
         float sun_dir_dist = length(normalize(ray_world) - normalize(sun_direction));
         if (sun_dir_dist < sun_radius)
