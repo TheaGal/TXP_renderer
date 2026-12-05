@@ -249,19 +249,6 @@ Allocated_image::Allocated_image()
 {
 }
 
-void Allocated_image::teardown()
-{
-    assert(m_array_layers > 0);
-
-    if (m_array_layers == 1)
-        vkDestroyImageView(s_device, m_image_view, nullptr);
-
-    for (auto image_view : m_array_image_views)
-        vkDestroyImageView(s_device, image_view, nullptr);
-
-    vmaDestroyImage(s_allocator, m_image.get(), m_allocation);
-}
-
 void Allocated_image::upload_data_to_image(VkDevice device,
                                            VmaAllocator allocator,
                                            VkQueue queue,
@@ -468,13 +455,14 @@ uint32_t Allocated_image::get_array_layers() const
 
 /*static*/ Allocated_image Allocated_image::create_image(Create_image_params params)
 {
-    // Evaluate extent.
+    Allocated_image new_img;
+    new_img.m_img_params = params;
 
+    // Evaluate extent.
 
     VkResult err;
 
     // Create image.
-    Allocated_image new_img;
     {
         VkImageCreateInfo img_info{
             .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
@@ -557,6 +545,22 @@ uint32_t Allocated_image::get_array_layers() const
     new_img.m_initialized = true;
 
     return new_img;
+}
+
+void Allocated_image::initialize_image()
+{}
+
+void Allocated_image::teardown_image()
+{
+    assert(m_array_layers > 0);
+
+    if (m_array_layers == 1)
+        vkDestroyImageView(s_device, m_image_view, nullptr);
+
+    for (auto image_view : m_array_image_views)
+        vkDestroyImageView(s_device, image_view, nullptr);
+
+    vmaDestroyImage(s_allocator, m_image.get(), m_allocation);
 }
 
 }  // namespace Vk_Structs

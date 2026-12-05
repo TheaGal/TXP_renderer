@@ -85,8 +85,6 @@ public:
     /// Default ctor (uninitialized.)
     Allocated_image();
 
-    void teardown();
-
     /// Uploads data to image.
     void upload_data_to_image(VkDevice device,
                               VmaAllocator allocator,
@@ -141,6 +139,9 @@ private:
     };
 
     static Allocated_image create_image(Create_image_params params);
+
+    void initialize_image();
+    void teardown_image();
 
     bool m_initialized{ false };
     Image m_image;
