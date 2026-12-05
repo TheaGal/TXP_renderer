@@ -52,36 +52,35 @@ public:
 
     static void teardown_render_view_size_based_images(size_t const render_view_idx);
 
+    struct Image_extent_2d
+    {
+        float_t width;
+        float_t height;
+        bool relative_to_render_view_size;
+    };
+
+    struct Image_extent_3d
+    {
+        float_t width;
+        float_t height;
+        float_t depth;
+        bool relative_to_render_view_size;
+    };
+
     static Allocated_image create_image_2d(VkFormat format,
-                                           VkExtent2D extent,
+                                           Image_extent_2d extent,
                                            VkImageUsageFlags usage_flags);
 
-    static Allocated_image create_image_depth_buffer(VkExtent2D extent);
+    static Allocated_image create_image_depth_buffer(Image_extent_2d extent);
 
     static Allocated_image create_image_2d_array(VkFormat format,
-                                                 VkExtent2D extent,
+                                                 Image_extent_2d extent,
                                                  uint32_t array_layers,
                                                  VkImageUsageFlags usage_flags);
 
     static Allocated_image create_image_3d(VkFormat format,
-                                           VkExtent3D extent,
+                                           Image_extent_3d extent,
                                            VkImageUsageFlags usage_flags);
-
-    static Allocated_image create_image(VkImageType image_type,
-                                        VkImageViewType image_view_type,
-                                        VkFormat format,
-                                        VkExtent3D extent,
-                                        uint32_t mip_levels,
-                                        uint32_t array_layers,
-                                        VkSampleCountFlagBits msaa_samples,
-                                        VkImageTiling tiling,
-                                        VkImageUsageFlags usage_flags,
-                                        VkImageAspectFlags image_aspect_flags,
-                                        VkImageAspectFlags image_view_aspect_flags,
-                                        uint32_t view_base_mip_level = -1,
-                                        uint32_t view_mip_levels = -1,
-                                        uint32_t view_base_array_layer = -1,
-                                        uint32_t view_array_layers = -1);
 
     /// Default ctor (uninitialized.)
     Allocated_image();
@@ -102,7 +101,9 @@ public:
 
     VkImageView get_image_view_of_array_layer(uint32_t const array_layer) const;
 
-    VkExtent3D get_extent() const;
+    Image_extent_3d get_extent() const;
+
+    VkExtent3D get_evaluated_extent() const;
 
     VkFormat get_format() const;
 
@@ -120,16 +121,40 @@ private:
     inline static uint32_t s_async_compute_queue_family_idx;
     inline static uint32_t s_transfer_queue_family_idx;
 
+    struct Create_image_params
+    {
+        VkImageType image_type;
+        VkImageViewType image_view_type;
+        VkFormat format;
+        Image_extent_3d extent;
+        uint32_t mip_levels;
+        uint32_t array_layers;
+        VkSampleCountFlagBits msaa_samples;
+        VkImageTiling tiling;
+        VkImageUsageFlags usage_flags;
+        VkImageAspectFlags image_aspect_flags;
+        VkImageAspectFlags image_view_aspect_flags;
+        uint32_t view_base_mip_level = -1;
+        uint32_t view_mip_levels = -1;
+        uint32_t view_base_array_layer = -1;
+        uint32_t view_array_layers = -1;
+    };
+
+    static Allocated_image create_image(Create_image_params params);
+
     bool m_initialized{ false };
     Image m_image;
     VkImageView m_image_view{ VK_NULL_HANDLE };  // this is for single layer images
     std::vector<VkImageView> m_array_image_views;  // this is for array layer images
     VmaAllocation m_allocation;
-    VkExtent3D m_extent;
-    VkFormat m_format;
-    VkDeviceSize m_data_size;
-    uint32_t m_mip_levels;
-    uint32_t m_array_layers;
+
+    Create_image_params m_img_params;
+    // Image_extent_3d m_extent;
+    // VkExtent3D m_evaluated_extent;
+    // VkFormat m_format;
+    // VkDeviceSize m_data_size;
+    // uint32_t m_mip_levels;
+    // uint32_t m_array_layers;
 };
 
 }  // namespace Vk_Image
