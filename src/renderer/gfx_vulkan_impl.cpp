@@ -427,15 +427,22 @@ void Graphics::Impl::create_debug_atmospheric_scattering_lut_texture_descriptors
 {
     VkResult err;
 
+    // Create atmos scat image.
+    // @WARNING: this is not a debug resource!!!
+    constexpr Vk_Image::Allocated_image::Image_extent_3d k_atmos_scat_img_extent{ 128, 32, 32 };  // @HARDCODE
+    atmospheric_scattering_lut_image = Vk_Image::Allocated_image::create_image_3d(
+        VK_FORMAT_R16G16B16A16_SFLOAT,
+        k_atmos_scat_img_extent,
+        VK_IMAGE_USAGE_TRANSFER_SRC_BIT |  // for copy to debug LUT image
+            VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT);
+
     // Create debug image.
     debug_atmospheric_scattering_lut_image = Vk_Image::Allocated_image::create_image_2d_array(
         VK_FORMAT_R16G16B16A16_SFLOAT,
-        Vk_Image::Allocated_image::Image_extent_2d{
-            128,
-            32 },  // @HARDCODE: must match atmospheric_scattering_lut_image size
-        32,        // @HARDCODE: must match atmospheric_scattering_lut_image size
+        Vk_Image::Allocated_image::Image_extent_2d{ k_atmos_scat_img_extent.width,
+                                                    k_atmos_scat_img_extent.height },
+        k_atmos_scat_img_extent.depth,
         VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
-    assert(false);  // @TODO: have non-debug atmos scat and this be created in the same spot
 
     // Create texture sampler.
     VkSamplerCreateInfo sampler_info{
@@ -2120,8 +2127,7 @@ void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& 
                 ImGui_ImplVulkan_AddTexture(render_view_imgui_image_sampler,
                                             render_view.destination_image.get_image_view(),
                                             VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-            BT::date_deadline(2026, 12, 25);  // @TODO: these kinds of things need to get taken care of
-            assert(false);
+            BT::date_deadline(2026, 12, 25);  // @TODO: refactor to think about how to update descriptors like this!!
 
             if (i == 0)
             {
@@ -2136,15 +2142,6 @@ void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& 
                     VK_FORMAT_R16G16B16A16_SFLOAT,
                     half_res_extent,
                     VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT);
-
-                // Create atmospheric scattering LUT image.
-                assert(false); // @TODO: move to a better place! (just move to `create_debug_atmospheric_scattering_lut_texture_descriptors()`)
-                atmospheric_scattering_lut_image = Vk_Image::Allocated_image::create_image_3d(
-                    VK_FORMAT_R16G16B16A16_SFLOAT,
-                    Vk_Image::Allocated_image::Image_extent_3d{ 128, 32, 32 },  // @HARDCODE
-                    VK_IMAGE_USAGE_TRANSFER_SRC_BIT |  // for copy to debug LUT image
-                        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT);
-                BT::date_deadline(2027, 1, 1);  // @TODO: make a better plan for how resources like this can live with hardcoded image size and then do fine (probably dont wanna get recreated or maybe ya do!)
 
                 // Create UI image.
                 ui_image = Vk_Image::Allocated_image::create_image_2d(

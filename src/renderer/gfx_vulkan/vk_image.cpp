@@ -123,23 +123,28 @@ static std::vector<Allocated_image> s_created_images;
 
 /*static*/ void Allocated_image::update_render_view_size_based_images(size_t const render_view_idx)
 {
-    teardown_render_view_size_based_images(render_view_idx);
-
-    assert(false);  // @TODO
-
     // Find render view size dependant images for render view.
-
-    // Rebuild.
+    for (auto& image : s_created_images)
+    {
+        // Rebuild.
+        if (image.m_params.input_extent.rel_to_size_of_rend_view_idx == render_view_idx)
+        {
+            image.teardown_image();
+            image.create_image(image.m_params);
+        }
+    }
 }
 
 /*static*/ void Allocated_image::teardown_render_view_size_based_images(
     size_t const render_view_idx)
 {
-    assert(false);  // @TODO
-
     // Find render view size dependant images for render view.
-
-    // Teardown.
+    for (auto& image : s_created_images)
+    {
+        // Teardown
+        if (image.m_params.input_extent.rel_to_size_of_rend_view_idx == render_view_idx)
+            image.teardown_image();
+    }
 }
 
 /*static*/ Allocated_image Allocated_image::create_image_2d(VkFormat format,
