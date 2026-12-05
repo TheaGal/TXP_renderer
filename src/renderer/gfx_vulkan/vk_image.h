@@ -10,6 +10,7 @@
 
 #include "renderer/types.h"
 
+#include <cstdint>
 #include <utility>
 #include <vector>
 
@@ -60,6 +61,15 @@ public:
         float_t width;
         float_t height;
         size_t rel_to_size_of_rend_view_idx = -1;  // -1 means not relative to a render view
+
+        inline constexpr uint32_t u32_width() const
+        {
+            return width;
+        }
+        inline constexpr uint32_t u32_height() const
+        {
+            return height;
+        }
     };
 
     struct Image_extent_3d
@@ -68,6 +78,19 @@ public:
         float_t height;
         float_t depth;
         size_t rel_to_size_of_rend_view_idx = -1;  // -1 means not relative to a render view
+
+        inline constexpr uint32_t u32_width() const
+        {
+            return width;
+        }
+        inline constexpr uint32_t u32_height() const
+        {
+            return height;
+        }
+        inline constexpr uint32_t u32_depth() const
+        {
+            return depth;
+        }
     };
 
     static Allocated_image create_image_2d(VkFormat format,
@@ -102,9 +125,9 @@ public:
 
     VkImageView get_image_view_of_array_layer(uint32_t const array_layer) const;
 
-    Image_extent_3d get_extent() const;
+    Image_extent_3d get_input_extent() const;
 
-    VkExtent3D get_evaluated_extent() const;
+    VkExtent3D get_extent() const;
 
     VkFormat get_format() const;
 
@@ -127,7 +150,7 @@ private:
         VkImageType image_type;
         VkImageViewType image_view_type;
         VkFormat format;
-        Image_extent_3d extent;
+        Image_extent_3d input_extent;
         uint32_t mip_levels;
         uint32_t array_layers;
         VkSampleCountFlagBits msaa_samples;
@@ -154,7 +177,7 @@ private:
 
     Create_image_params m_params;
     // Image_extent_3d m_extent;
-    VkExtent3D m_evaluated_extent;
+    VkExtent3D m_extent;
     // VkFormat m_format;
     VkDeviceSize m_evaluated_data_size;
     // uint32_t m_mip_levels;

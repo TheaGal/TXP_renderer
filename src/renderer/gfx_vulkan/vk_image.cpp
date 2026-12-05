@@ -153,7 +153,7 @@ static std::vector<Allocated_image> s_created_images;
         .image_type = VK_IMAGE_TYPE_2D,
         .image_view_type = VK_IMAGE_VIEW_TYPE_2D,
         .format = format,
-        .extent =
+        .input_extent =
             Image_extent_3d{ .width = extent.width,
                              .height = extent.height,
                              .depth = 1,
@@ -199,7 +199,7 @@ static std::vector<Allocated_image> s_created_images;
         .image_type = VK_IMAGE_TYPE_2D,
         .image_view_type = VK_IMAGE_VIEW_TYPE_2D,
         .format = depth_format,
-        .extent =
+        .input_extent =
             Image_extent_3d{ .width = extent.width,
                              .height = extent.height,
                              .depth = 1,
@@ -227,7 +227,7 @@ static std::vector<Allocated_image> s_created_images;
         .image_type = VK_IMAGE_TYPE_2D,
         .image_view_type = VK_IMAGE_VIEW_TYPE_2D,
         .format = format,
-        .extent =
+        .input_extent =
             Image_extent_3d{ .width = extent.width,
                              .height = extent.height,
                              .depth = 1,
@@ -257,7 +257,7 @@ static std::vector<Allocated_image> s_created_images;
         .image_type = VK_IMAGE_TYPE_3D,
         .image_view_type = VK_IMAGE_VIEW_TYPE_3D,
         .format = format,
-        .extent = extent,
+        .input_extent = extent,
         .mip_levels = 1,
         .array_layers = 1,
         .msaa_samples = VK_SAMPLE_COUNT_1_BIT,
@@ -363,7 +363,7 @@ void Allocated_image::upload_data_to_image(VkDevice device,
             .mipLevel = 0,
             .layerCount = 1,
         },
-        .imageExtent = get_evaluated_extent(),
+        .imageExtent = get_extent(),
     };
     vkCmdCopyBufferToImage(cmd,
                            image_staging.get_buffer(),
@@ -440,18 +440,18 @@ VkImageView Allocated_image::get_image_view_of_array_layer(uint32_t const array_
     return m_array_image_views[array_layer];
 }
 
-Allocated_image::Image_extent_3d Allocated_image::get_extent() const
+Allocated_image::Image_extent_3d Allocated_image::get_input_extent() const
 {
     if (!m_initialized)
         throw std::runtime_error("Uninitialized Allocated_image.");
-    return m_params.extent;
+    return m_params.input_extent;
 }
 
-VkExtent3D Allocated_image::get_evaluated_extent() const
+VkExtent3D Allocated_image::get_extent() const
 {
     if (!m_initialized)
         throw std::runtime_error("Uninitialized Allocated_image.");
-    return m_evaluated_extent;
+    return m_extent;
 }
 
 VkFormat Allocated_image::get_format() const
@@ -497,15 +497,15 @@ void Allocated_image::initialize_image()
     assert(!m_initialized);
 
     // Evaluate extent.
-    m_evaluated_extent = [this]() {
+    m_extent = [this]() {
         VkExtent3D extent =
-            (m_params.extent.rel_to_size_of_rend_view_idx == -1
+            (m_params.input_extent.rel_to_size_of_rend_view_idx == -1
                  ? VkExtent3D{ 1, 1, 1 }
-                 : s_render_view_sizes[m_params.extent.rel_to_size_of_rend_view_idx]);
+                 : s_render_view_sizes[m_params.input_extent.rel_to_size_of_rend_view_idx]);
 
-        extent.width *= m_params.extent.width;
-        extent.height *= m_params.extent.height;
-        extent.depth *= m_params.extent.depth;
+        extent.width *= m_params.input_extent.width;
+        extent.height *= m_params.input_extent.height;
+        extent.depth *= m_params.input_extent.depth;
 
         extent.width = std::max(1u, extent.width);
         extent.height = std::max(1u, extent.height);
@@ -522,7 +522,7 @@ void Allocated_image::initialize_image()
             .pNext = nullptr,
             .imageType = m_params.image_type,
             .format = m_params.format,
-            .extent = m_evaluated_extent,
+            .extent = m_extent,
             .mipLevels = m_params.mip_levels,
             .arrayLayers = m_params.array_layers,
             .samples = m_params.msaa_samples,

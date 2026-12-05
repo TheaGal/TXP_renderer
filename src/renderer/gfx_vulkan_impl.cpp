@@ -430,9 +430,12 @@ void Graphics::Impl::create_debug_atmospheric_scattering_lut_texture_descriptors
     // Create debug image.
     debug_atmospheric_scattering_lut_image = Vk_Image::Allocated_image::create_image_2d_array(
         VK_FORMAT_R16G16B16A16_SFLOAT,
-        VkExtent2D{ 128, 32 },  // @HARDCODE: must match atmospheric_scattering_lut_image size
-        32,                     // @HARDCODE: must match atmospheric_scattering_lut_image size
+        Vk_Image::Allocated_image::Image_extent_2d{
+            128,
+            32 },  // @HARDCODE: must match atmospheric_scattering_lut_image size
+        32,        // @HARDCODE: must match atmospheric_scattering_lut_image size
         VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
+    assert(false);  // @TODO: have non-debug atmos scat and this be created in the same spot
 
     // Create texture sampler.
     VkSamplerCreateInfo sampler_info{
@@ -1691,7 +1694,7 @@ void Graphics::Impl::create_shadow_atlas_texture_descriptor()
 {
     VkResult err;
 
-    constexpr VkExtent2D k_atlas_extent{ 4096, 4096 };
+    constexpr Vk_Image::Allocated_image::Image_extent_2d k_atlas_extent{ 4096, 4096 };
 
     // Create shadow atlas texture.
     shadow_atlas_texture_image = Vk_Image::Allocated_image::create_image_2d(
@@ -2054,11 +2057,6 @@ void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& 
         if (rend_view_size.width <= 0 || rend_view_size.height <= 0)
             throw std::runtime_error("Invalid render view size.");  // Huh?
 
-        VkExtent2D const extent{
-            .width = static_cast<uint32_t>(rend_view_size.width),
-            .height = static_cast<uint32_t>(rend_view_size.height),
-        };
-
         if (i < prev_render_views_size)
         {
             if (rend_view_size.width == render_view.color_image.get_extent().width &&
@@ -2068,7 +2066,7 @@ void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& 
             // Destroy image since this has changed.
             ensure_gpu_idle_fn();
 
-            Vk_Image::Allocated_image::update_render_view_size_based_images(i, extent);
+            Vk_Image::Allocated_image::update_render_view_size_based_images(i);
 
             // render_view.color_image.teardown();
             // render_view.depth_image.teardown();
@@ -2093,22 +2091,28 @@ void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& 
         {
             render_view.render_view_idx = i;
 
+            Vk_Image::Allocated_image::Image_extent_2d const full_res_extent{
+                .width = 1,
+                .height = 1,
+                .rel_to_size_of_rend_view_idx = render_view.render_view_idx
+            };
+
             render_view.color_image = Vk_Image::Allocated_image::create_image_2d(
                 VK_FORMAT_R16G16B16A16_SFLOAT,
-                extent,
+                full_res_extent,
                 VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
                     VK_IMAGE_USAGE_TRANSFER_DST_BIT |
                     VK_IMAGE_USAGE_STORAGE_BIT |
                     VK_IMAGE_USAGE_SAMPLED_BIT |  // For ImGui render view sampling.
                     VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
 
-            render_view.depth_image = Vk_Image::Allocated_image::create_image_depth_buffer(extent);
+            render_view.depth_image =
+                Vk_Image::Allocated_image::create_image_depth_buffer(full_res_extent);
 
             render_view.destination_image = Vk_Image::Allocated_image::create_image_2d(
                 gfx.swapchain_image_format,
-                extent,
-                VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
-                    VK_IMAGE_USAGE_STORAGE_BIT |
+                full_res_extent,
+                VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_STORAGE_BIT |
                     VK_IMAGE_USAGE_SAMPLED_BIT  // For ImGui render view sampling.
             );
 
@@ -2121,8 +2125,11 @@ void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& 
 
             if (i == 0)
             {
-                VkExtent2D const half_res_extent{ std::max(1u, extent.width / 2),
-                                                  std::max(1u, extent.height / 2) };
+                Vk_Image::Allocated_image::Image_extent_2d const half_res_extent{
+                    .width = 0.5,
+                    .height = 0.5,
+                    .rel_to_size_of_rend_view_idx = render_view.render_view_idx
+                };
 
                 // Create clouds image.
                 clouds_image = Vk_Image::Allocated_image::create_image_2d(
@@ -2131,9 +2138,10 @@ void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& 
                     VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT);
 
                 // Create atmospheric scattering LUT image.
+                assert(false); // @TODO: move to a better place! (just move to `create_debug_atmospheric_scattering_lut_texture_descriptors()`)
                 atmospheric_scattering_lut_image = Vk_Image::Allocated_image::create_image_3d(
                     VK_FORMAT_R16G16B16A16_SFLOAT,
-                    VkExtent3D{ 128, 32, 32 },         // @HARDCODE
+                    Vk_Image::Allocated_image::Image_extent_3d{ 128, 32, 32 },  // @HARDCODE
                     VK_IMAGE_USAGE_TRANSFER_SRC_BIT |  // for copy to debug LUT image
                         VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT);
                 BT::date_deadline(2027, 1, 1);  // @TODO: make a better plan for how resources like this can live with hardcoded image size and then do fine (probably dont wanna get recreated or maybe ya do!)
@@ -2141,7 +2149,7 @@ void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& 
                 // Create UI image.
                 ui_image = Vk_Image::Allocated_image::create_image_2d(
                     VK_FORMAT_R8G8B8A8_UNORM,
-                    extent,
+                    full_res_extent,
                     VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
             }
         }

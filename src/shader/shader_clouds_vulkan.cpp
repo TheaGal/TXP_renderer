@@ -128,12 +128,13 @@ struct Shader_clouds::Impl
 
         ////////////////////////////////////////////////////////////////////////////////////////////
         // Create volume texture.
-        constexpr VkExtent3D k_cloud_volume_extent{ 256, 32, 256 };
-        static uint8_t cloud_volume_data[k_cloud_volume_extent.width][k_cloud_volume_extent.height]
-                                        [k_cloud_volume_extent.depth];  // marked static to prevent stack overflow
-        for (size_t x = 0; x < k_cloud_volume_extent.width; x++)
-            for (size_t y = 0; y < k_cloud_volume_extent.height; y++)
-                for (size_t z = 0; z < k_cloud_volume_extent.depth; z++)
+        constexpr Vk_Image::Allocated_image::Image_extent_3d k_cloud_volume_extent{ 256, 32, 256 };
+        static uint8_t cloud_volume_data[k_cloud_volume_extent.u32_width()]
+                                        [k_cloud_volume_extent.u32_height()]
+                                        [k_cloud_volume_extent.u32_depth()];  // marked static to prevent stack overflow
+        for (size_t x = 0; x < k_cloud_volume_extent.u32_width(); x++)
+            for (size_t y = 0; y < k_cloud_volume_extent.u32_height(); y++)
+                for (size_t z = 0; z < k_cloud_volume_extent.u32_depth(); z++)
                 {
                     static vec4s my_sphere{ 128, 16, 128, 16 };
                     cloud_volume_data[x][y][z] =
@@ -166,7 +167,7 @@ struct Shader_clouds::Impl
 
     ~Impl()
     {
-        cloud_volume_image.teardown();
+        // cloud_volume_image.teardown();
         vkDestroyPipelineLayout(device, shader_pipeline.pipeline_layout, nullptr);
         vkDestroyPipeline(device, shader_pipeline.pipeline, nullptr);
     }

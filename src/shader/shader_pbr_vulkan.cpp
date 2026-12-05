@@ -462,7 +462,8 @@ void Shader_pbr::draw(std::vector<Render_object> const& render_object_list,
 
     // Render.
     VkViewport viewport{ .width = static_cast<float_t>(render_view.color_image.get_extent().width),
-                         .height = static_cast<float_t>(render_view.color_image.get_extent().height),
+                         .height =
+                             static_cast<float_t>(render_view.color_image.get_extent().height),
                          .minDepth = 0.0f,
                          .maxDepth = 1.0f };
     vkCmdSetViewport(cmd, 0, 1, &viewport);
