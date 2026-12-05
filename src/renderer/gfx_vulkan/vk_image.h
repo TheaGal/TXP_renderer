@@ -56,7 +56,7 @@ public:
     {
         float_t width;
         float_t height;
-        bool relative_to_render_view_size;
+        size_t rel_to_size_of_rend_view_idx = -1;  // -1 means not relative to a render view
     };
 
     struct Image_extent_3d
@@ -64,7 +64,7 @@ public:
         float_t width;
         float_t height;
         float_t depth;
-        bool relative_to_render_view_size;
+        size_t rel_to_size_of_rend_view_idx = -1;  // -1 means not relative to a render view
     };
 
     static Allocated_image create_image_2d(VkFormat format,
@@ -149,11 +149,11 @@ private:
     std::vector<VkImageView> m_array_image_views;  // this is for array layer images
     VmaAllocation m_allocation;
 
-    Create_image_params m_img_params;
+    Create_image_params m_params;
     // Image_extent_3d m_extent;
-    // VkExtent3D m_evaluated_extent;
+    VkExtent3D m_evaluated_extent;
     // VkFormat m_format;
-    // VkDeviceSize m_data_size;
+    VkDeviceSize m_evaluated_data_size;
     // uint32_t m_mip_levels;
     // uint32_t m_array_layers;
 };
