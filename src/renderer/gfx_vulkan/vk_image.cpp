@@ -458,8 +458,13 @@ uint32_t Allocated_image::get_array_layers() const
     Allocated_image new_img;
     new_img.m_img_params = params;
 
-    // Evaluate extent.
+    new_img.initialize_image();
 
+    return new_img;
+}
+
+void Allocated_image::initialize_image()
+{
     VkResult err;
 
     // Create image.
@@ -543,12 +548,7 @@ uint32_t Allocated_image::get_array_layers() const
     }
 
     new_img.m_initialized = true;
-
-    return new_img;
 }
-
-void Allocated_image::initialize_image()
-{}
 
 void Allocated_image::teardown_image()
 {
