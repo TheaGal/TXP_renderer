@@ -47,6 +47,11 @@ public:
                              VkDevice device,
                              VmaAllocator allocator);
 
+    static void update_render_view_size_based_images(size_t const render_view_idx,
+                                                     VkExtent2D const new_size);
+
+    static void teardown_render_view_size_based_images(size_t const render_view_idx);
+
     static Allocated_image create_image_2d(VkFormat format,
                                            VkExtent2D extent,
                                            VkImageUsageFlags usage_flags);

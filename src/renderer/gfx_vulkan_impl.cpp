@@ -1196,24 +1196,29 @@ void Graphics::Impl::destroy_vulkan()
         combined_deformed_model.vertex_index_buffer.destroy();
     }
 
-    for (auto& render_view : render_views)
+    for (size_t i = 0; i < render_views.size(); i++)
     {
-        render_view.color_image.teardown();
-        render_view.depth_image.teardown();
-        render_view.destination_image.teardown();
+        Vk_Image::Allocated_image::teardown_render_view_size_based_images(i);
     }
+
+    // for (auto& render_view : render_views)
+    // {
+    //     render_view.color_image.teardown();
+    //     render_view.depth_image.teardown();
+    //     render_view.destination_image.teardown();
+    // }
     vkDestroySampler(gfx.device, render_view_imgui_image_sampler, nullptr);
 
-    clouds_image.teardown();
+    // clouds_image.teardown();
 
-    atmospheric_scattering_lut_image.teardown();
-    debug_atmospheric_scattering_lut_image.teardown();
+    // atmospheric_scattering_lut_image.teardown();
+    // debug_atmospheric_scattering_lut_image.teardown();
     vkDestroySampler(gfx.device, debug_atmospheric_scattering_lut_image_slice_sampler, nullptr);
 
-    ui_image.teardown();
+    // ui_image.teardown();
 
-    shadow_atlas_texture_image.teardown();
-    shadow_atlas_depth_image.teardown();
+    // shadow_atlas_texture_image.teardown();
+    // shadow_atlas_depth_image.teardown();
     vkDestroySampler(gfx.device, shadow_atlas_texture_image_sampler, nullptr);
 
     for (auto desc_layout : built_descriptor_layouts)
@@ -2009,11 +2014,13 @@ void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& 
     {
         ensure_gpu_idle_fn();
 
-        auto& render_view{ render_views[i] };
-        render_view.color_image.teardown();
-        render_view.depth_image.teardown();
-        render_view.destination_image.teardown();
-        ImGui_ImplVulkan_RemoveTexture(render_view.imgui_destination_image_descriptor);
+        Vk_Image::Allocated_image::teardown_render_view_size_based_images(i);
+
+        // auto& render_view{ render_views[i] };
+        // render_view.color_image.teardown();
+        // render_view.depth_image.teardown();
+        // render_view.destination_image.teardown();
+        ImGui_ImplVulkan_RemoveTexture(render_views[i].imgui_destination_image_descriptor);
     }
 
     // Disable buffer deletion check (since moving from the container resizing).
@@ -2045,6 +2052,11 @@ void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& 
         if (rend_view_size.width <= 0 || rend_view_size.height <= 0)
             throw std::runtime_error("Invalid render view size.");  // Huh?
 
+        VkExtent2D const extent{
+            .width = static_cast<uint32_t>(rend_view_size.width),
+            .height = static_cast<uint32_t>(rend_view_size.height),
+        };
+
         if (i < prev_render_views_size)
         {
             if (rend_view_size.width == render_view.color_image.get_extent().width &&
@@ -2053,80 +2065,83 @@ void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& 
 
             // Destroy image since this has changed.
             ensure_gpu_idle_fn();
-            render_view.color_image.teardown();
-            render_view.depth_image.teardown();
-            render_view.destination_image.teardown();
+
+            Vk_Image::Allocated_image::update_render_view_size_based_images(i, extent);
+
+            // render_view.color_image.teardown();
+            // render_view.depth_image.teardown();
+            // render_view.destination_image.teardown();
             ImGui_ImplVulkan_RemoveTexture(render_view.imgui_destination_image_descriptor);
+
+            // if (i == 0)
+            // {
+            //     // Destroy clouds image since this has changed.
+            //     clouds_image.teardown();
+
+            //     // Destroy atmospheric scattering LUT image since this has changed.
+            //     atmospheric_scattering_lut_image.teardown();   // @TODO: this doesnt need to get destroyed!!
+
+            //     // Destroy UI image since this has changed.
+            //     ui_image.teardown();
+            // }
+        }
+
+        // Initialize render view images.
+        if (render_view.render_view_idx == -1)
+        {
+            render_view.render_view_idx = i;
+
+            render_view.color_image = Vk_Image::Allocated_image::create_image_2d(
+                VK_FORMAT_R16G16B16A16_SFLOAT,
+                extent,
+                VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                    VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                    VK_IMAGE_USAGE_STORAGE_BIT |
+                    VK_IMAGE_USAGE_SAMPLED_BIT |  // For ImGui render view sampling.
+                    VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
+
+            render_view.depth_image = Vk_Image::Allocated_image::create_image_depth_buffer(extent);
+
+            render_view.destination_image = Vk_Image::Allocated_image::create_image_2d(
+                gfx.swapchain_image_format,
+                extent,
+                VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                    VK_IMAGE_USAGE_STORAGE_BIT |
+                    VK_IMAGE_USAGE_SAMPLED_BIT  // For ImGui render view sampling.
+            );
+
+            render_view.imgui_destination_image_descriptor =
+                ImGui_ImplVulkan_AddTexture(render_view_imgui_image_sampler,
+                                            render_view.destination_image.get_image_view(),
+                                            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            BT::date_deadline(2026, 12, 25);  // @TODO: these kinds of things need to get taken care of
+            assert(false);
 
             if (i == 0)
             {
-                // Destroy clouds image since this has changed.
-                clouds_image.teardown();
+                VkExtent2D const half_res_extent{ std::max(1u, extent.width / 2),
+                                                  std::max(1u, extent.height / 2) };
 
-                // Destroy atmospheric scattering LUT image since this has changed.
-                atmospheric_scattering_lut_image.teardown();
-
-                // Destroy UI image since this has changed.
-                ui_image.teardown();
-            }
-        }
-
-        // HDR draw image.
-        render_view.render_view_idx = i;
-
-        VkExtent2D extent{
-            .width = static_cast<uint32_t>(rend_view_size.width),
-            .height = static_cast<uint32_t>(rend_view_size.height),
-        };
-
-        render_view.color_image = Vk_Image::Allocated_image::create_image_2d(
-            VK_FORMAT_R16G16B16A16_SFLOAT,
-            extent,
-            VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
-                VK_IMAGE_USAGE_TRANSFER_DST_BIT |
-                VK_IMAGE_USAGE_STORAGE_BIT |
-                VK_IMAGE_USAGE_SAMPLED_BIT |  // For ImGui render view sampling.
-                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
-
-        render_view.depth_image = Vk_Image::Allocated_image::create_image_depth_buffer(extent);
-
-        render_view.destination_image = Vk_Image::Allocated_image::create_image_2d(
-            gfx.swapchain_image_format,
-            extent,
-            VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
-                VK_IMAGE_USAGE_STORAGE_BIT |
-                VK_IMAGE_USAGE_SAMPLED_BIT  // For ImGui render view sampling.
-        );
-
-        render_view.imgui_destination_image_descriptor =
-            ImGui_ImplVulkan_AddTexture(render_view_imgui_image_sampler,
-                                        render_view.destination_image.get_image_view(),
-                                        VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-
-        if (i == 0)
-        {
-            VkExtent2D const half_res_extent{ std::max(1u, extent.width / 2),
-                                              std::max(1u, extent.height / 2) };
-
-            // Create clouds image.
-            clouds_image = Vk_Image::Allocated_image::create_image_2d(
-                VK_FORMAT_R16G16B16A16_SFLOAT,
-                half_res_extent,
-                VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT);
-
-            // Create atmospheric scattering LUT image.
-            atmospheric_scattering_lut_image = Vk_Image::Allocated_image::create_image_3d(
-                VK_FORMAT_R16G16B16A16_SFLOAT,
-                VkExtent3D{ 128, 32, 32 },         // @HARDCODE
-                VK_IMAGE_USAGE_TRANSFER_SRC_BIT |  // for copy to debug LUT image
+                // Create clouds image.
+                clouds_image = Vk_Image::Allocated_image::create_image_2d(
+                    VK_FORMAT_R16G16B16A16_SFLOAT,
+                    half_res_extent,
                     VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT);
-            BT::date_deadline(2027, 1, 1);  // @TODO: make a better plan for how resources like this can live with hardcoded image size and then do fine (probably dont wanna get recreated or maybe ya do!)
 
-            // Create UI image.
-            ui_image = Vk_Image::Allocated_image::create_image_2d(
-                VK_FORMAT_R8G8B8A8_UNORM,
-                extent,
-                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
+                // Create atmospheric scattering LUT image.
+                atmospheric_scattering_lut_image = Vk_Image::Allocated_image::create_image_3d(
+                    VK_FORMAT_R16G16B16A16_SFLOAT,
+                    VkExtent3D{ 128, 32, 32 },         // @HARDCODE
+                    VK_IMAGE_USAGE_TRANSFER_SRC_BIT |  // for copy to debug LUT image
+                        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT);
+                BT::date_deadline(2027, 1, 1);  // @TODO: make a better plan for how resources like this can live with hardcoded image size and then do fine (probably dont wanna get recreated or maybe ya do!)
+
+                // Create UI image.
+                ui_image = Vk_Image::Allocated_image::create_image_2d(
+                    VK_FORMAT_R8G8B8A8_UNORM,
+                    extent,
+                    VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
+            }
         }
     }
     if (render_views.empty())

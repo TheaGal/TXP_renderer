@@ -751,7 +751,7 @@ void imgui_render_graph_resources_window_content(
     if (!s_show_rend_grph_res_window)
         return;
 
-    ImGui::Begin("Render graph resources");
+    ImGui::Begin("Render graph resources", &s_show_rend_grph_res_window);
 
     if (ImGui::CollapsingHeader("HDR image", ImGuiTreeNodeFlags_DefaultOpen))
     {
@@ -765,7 +765,7 @@ void imgui_render_graph_resources_window_content(
     if (ImGui::CollapsingHeader("Shadow atlas", ImGuiTreeNodeFlags_DefaultOpen))
     {
     #if TXP_GFX_BACKEND_VULKAN
-        ImGui::Image((ImTextureRef)image_content.shadow_atlas_image_descriptor, ImVec2(512, 512));
+        ImGui::Image((ImTextureRef)image_content.shadow_atlas_image_descriptor, ImVec2(256, 256));
     #endif  // TXP_GFX_BACKEND_VULKAN
     }
 

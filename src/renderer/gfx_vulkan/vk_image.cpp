@@ -85,6 +85,14 @@ VkImageLayout Image::get_layout()
 
 
 /// class Allocated_image
+namespace
+{
+
+static std::vector<Allocated_image> s_created_images;
+
+} // namespace
+
+
 /*static*/ void Allocated_image::set_vk_props(VkPhysicalDevice physical_device,
                                               VkDevice device,
                                               VmaAllocator allocator)
@@ -92,6 +100,29 @@ VkImageLayout Image::get_layout()
     s_physical_device = physical_device;
     s_device = device;
     s_allocator = allocator;
+    s_created_images = {};
+}
+
+/*static*/ void Allocated_image::update_render_view_size_based_images(size_t const render_view_idx,
+                                                                      VkExtent2D const new_size)
+{
+    teardown_render_view_size_based_images(render_view_idx);
+
+    assert(false);  // @TODO
+
+    // Find render view size dependant images for render view.
+
+    // Rebuild.
+}
+
+/*static*/ void Allocated_image::teardown_render_view_size_based_images(
+    size_t const render_view_idx)
+{
+    assert(false);  // @TODO
+
+    // Find render view size dependant images for render view.
+
+    // Teardown.
 }
 
 /*static*/ Allocated_image Allocated_image::create_image_2d(VkFormat format,

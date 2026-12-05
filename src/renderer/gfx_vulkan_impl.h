@@ -27,6 +27,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <fstream>
 #include <functional>
 #include <stdexcept>
@@ -445,7 +446,7 @@ struct Graphics::Impl
     /// Holds per-renderview data (that is not also per-frame).
     struct Render_view_data
     {
-        size_t render_view_idx;
+        size_t render_view_idx{ (size_t)-1 };
         Vk_Image::Allocated_image color_image;
         Vk_Image::Allocated_image depth_image;
         Vk_Image::Allocated_image destination_image;
@@ -593,7 +594,7 @@ struct Graphics::Impl
         VkDescriptorSetLayoutCreateFlags flags);
 
     std::vector<VkDescriptorSetLayout> built_descriptor_layouts;  // For cleanup.
-    
+
     /// Allocate descriptors.
     class Descriptor_allocator
     {
