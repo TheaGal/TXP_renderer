@@ -10,9 +10,9 @@ static const float3 SUN_BASE_COLOR = float3(1.0, 0.79, 0.43);
 
 #define PI 3.1415926535897932384626433832795
 
-// @NOTE: since amortized, this is only going to do 1 i_step
-// #define iSteps 1
-#define iSteps 4
+// @NOTE: since amortized, this is only going to do 1 i_step (or more but it looks like the quality is good enough??)
+#define iSteps 1
+// #define iSteps 4
 #define jSteps 8
 
 
