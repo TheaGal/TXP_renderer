@@ -8,6 +8,8 @@
 #include <vk_mem_alloc.h>
 // clang-format on
 
+#include "renderer/types.h"
+
 #include <utility>
 #include <vector>
 
@@ -47,8 +49,9 @@ public:
                              VkDevice device,
                              VmaAllocator allocator);
 
-    static void update_render_view_size_based_images(size_t const render_view_idx,
-                                                     VkExtent2D const new_size);
+    static void set_render_view_sizes(std::vector<Render_view_size> const& render_view_sizes);
+
+    static void update_render_view_size_based_images(size_t const render_view_idx);
 
     static void teardown_render_view_size_based_images(size_t const render_view_idx);
 

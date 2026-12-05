@@ -322,7 +322,7 @@ void Shader_atmospheric_scattering::compute(Camera_internal const& camera, void*
                               thread_group_sizes.depth);
         };
 
-    auto compute_extent{ p.g.atmospheric_scattering_lut_image.get_extent() };
+    auto compute_extent{ p.g.atmospheric_scattering_lut_image.get_evaluated_extent() };
 
     uint32_t const lut_depth_slices{ compute_extent.depth };
     compute_extent.depth = 1;  // only evaluate one depth slice at a time

@@ -87,7 +87,7 @@ VkImageLayout Image::get_layout()
 namespace
 {
 
-static std::vector<VkExtent2D> s_render_view_sizes;
+static std::vector<VkExtent3D> s_render_view_sizes;
 static std::vector<Allocated_image> s_created_images;
 
 } // namespace
@@ -103,8 +103,25 @@ static std::vector<Allocated_image> s_created_images;
     s_created_images = {};
 }
 
-/*static*/ void Allocated_image::update_render_view_size_based_images(size_t const render_view_idx,
-                                                                      VkExtent2D const new_size)
+/*static*/ void Allocated_image::set_render_view_sizes(
+    std::vector<Render_view_size> const& render_view_sizes)
+{
+    s_render_view_sizes.resize(render_view_sizes.size());
+
+    for (uint32_t i = 0; i < render_view_sizes.size(); i++)
+    {
+        if (render_view_sizes[i].width <= 0 || render_view_sizes[i].height <= 0)
+        {
+            throw std::runtime_error("Render view size must be >=1");
+        }
+
+        s_render_view_sizes[i].width = render_view_sizes[i].width;
+        s_render_view_sizes[i].height = render_view_sizes[i].height;
+        s_render_view_sizes[i].depth = 1;
+    }
+}
+
+/*static*/ void Allocated_image::update_render_view_size_based_images(size_t const render_view_idx)
 {
     teardown_render_view_size_based_images(render_view_idx);
 
@@ -481,14 +498,15 @@ void Allocated_image::initialize_image()
 
     // Evaluate extent.
     m_evaluated_extent = [this]() {
-        VkExtent2D const extent2d =
+        VkExtent3D extent =
             (m_params.extent.rel_to_size_of_rend_view_idx == -1
-                 ? VkExtent2D{ 1, 1 }
+                 ? VkExtent3D{ 1, 1, 1 }
                  : s_render_view_sizes[m_params.extent.rel_to_size_of_rend_view_idx]);
 
-        VkExtent3D extent{ static_cast<uint32_t>(extent2d.width * m_params.extent.width),
-                           static_cast<uint32_t>(extent2d.height * m_params.extent.height),
-                           static_cast<uint32_t>(1 * m_params.extent.depth) };
+        extent.width *= m_params.extent.width;
+        extent.height *= m_params.extent.height;
+        extent.depth *= m_params.extent.depth;
+
         extent.width = std::max(1u, extent.width);
         extent.height = std::max(1u, extent.height);
         extent.depth = std::max(1u, extent.depth);

@@ -223,7 +223,9 @@ void Shader_gradient::compute(void* render_frame)
                               thread_group_sizes.depth);
         };
 
-    k_cmd_dispatch_fn(cmd, p.g.render_views[0].color_image.get_extent(), p.thread_grp_sizes);
+    k_cmd_dispatch_fn(cmd,
+                      p.g.render_views[0].color_image.get_evaluated_extent(),
+                      p.thread_grp_sizes);
 }
 
 }  // namespace Shader

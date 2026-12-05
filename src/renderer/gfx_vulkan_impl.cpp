@@ -1974,6 +1974,8 @@ bool Graphics::Impl::check_render_view_sizes_changed(
 
 void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& rend_view_sizes)
 {
+    Vk_Image::Allocated_image::set_render_view_sizes(rend_view_sizes);  // propagate
+
     bool is_gpu_idle{ false };  // Wait until GPU idle if any mutation.
     auto ensure_gpu_idle_fn = [this, &is_gpu_idle]() {
         if (!is_gpu_idle)
