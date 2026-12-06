@@ -182,12 +182,8 @@ private:
     VmaAllocation m_allocation;
 
     Create_image_params m_params;
-    // Image_extent_3d m_extent;
     VkExtent3D m_extent;
-    // VkFormat m_format;
     VkDeviceSize m_evaluated_data_size;
-    // uint32_t m_mip_levels;
-    // uint32_t m_array_layers;
 };
 
 }  // namespace Vk_Image

@@ -1212,24 +1212,8 @@ void Graphics::Impl::destroy_vulkan()
     }
     Vk_Image::Allocated_image::teardown_render_view_size_based_images(-1);  // non render view imgs
 
-    // for (auto& render_view : render_views)
-    // {
-    //     render_view.color_image.teardown();
-    //     render_view.depth_image.teardown();
-    //     render_view.destination_image.teardown();
-    // }
     vkDestroySampler(gfx.device, render_view_imgui_image_sampler, nullptr);
-
-    // clouds_image.teardown();
-
-    // atmospheric_scattering_lut_image.teardown();
-    // debug_atmospheric_scattering_lut_image.teardown();
     vkDestroySampler(gfx.device, debug_atmospheric_scattering_lut_image_slice_sampler, nullptr);
-
-    // ui_image.teardown();
-
-    // shadow_atlas_texture_image.teardown();
-    // shadow_atlas_depth_image.teardown();
     vkDestroySampler(gfx.device, shadow_atlas_texture_image_sampler, nullptr);
 
     for (auto desc_layout : built_descriptor_layouts)
@@ -2029,10 +2013,6 @@ void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& 
 
         Vk_Image::Allocated_image::teardown_render_view_size_based_images(i);
 
-        // auto& render_view{ render_views[i] };
-        // render_view.color_image.teardown();
-        // render_view.depth_image.teardown();
-        // render_view.destination_image.teardown();
         ImGui_ImplVulkan_RemoveTexture(render_views[i].imgui_destination_image_descriptor);
     }
 
@@ -2076,27 +2056,12 @@ void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& 
 
             Vk_Image::Allocated_image::update_render_view_size_based_images(i);
 
-            // render_view.color_image.teardown();
-            // render_view.depth_image.teardown();
-            // render_view.destination_image.teardown();
             ImGui_ImplVulkan_RemoveTexture(render_view.imgui_destination_image_descriptor);
 
             render_view.imgui_destination_image_descriptor =
                 ImGui_ImplVulkan_AddTexture(render_view_imgui_image_sampler,
                                             render_view.destination_image->get_image_view(),
                                             VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-
-            // if (i == 0)
-            // {
-            //     // Destroy clouds image since this has changed.
-            //     clouds_image.teardown();
-
-            //     // Destroy atmospheric scattering LUT image since this has changed.
-            //     atmospheric_scattering_lut_image.teardown();   // @TODO: this doesnt need to get destroyed!!
-
-            //     // Destroy UI image since this has changed.
-            //     ui_image.teardown();
-            // }
         }
 
         // Initialize render view images.

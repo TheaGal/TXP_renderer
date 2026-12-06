@@ -167,7 +167,6 @@ struct Shader_clouds::Impl
 
     ~Impl()
     {
-        // cloud_volume_image.teardown();
         vkDestroyPipelineLayout(device, shader_pipeline.pipeline_layout, nullptr);
         vkDestroyPipeline(device, shader_pipeline.pipeline, nullptr);
     }
