@@ -2080,6 +2080,11 @@ void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& 
             // render_view.destination_image.teardown();
             ImGui_ImplVulkan_RemoveTexture(render_view.imgui_destination_image_descriptor);
 
+            render_view.imgui_destination_image_descriptor =
+                ImGui_ImplVulkan_AddTexture(render_view_imgui_image_sampler,
+                                            render_view.destination_image.get_image_view(),
+                                            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+
             // if (i == 0)
             // {
             //     // Destroy clouds image since this has changed.

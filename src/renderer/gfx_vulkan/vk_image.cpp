@@ -12,6 +12,7 @@
 #include "btlogger.h"
 #include "vk_structs.h"
 
+#include <list>
 #include <stdexcept>
 #include <vector>
 
@@ -86,12 +87,8 @@ VkImageLayout Image::get_layout()
 /// class Allocated_image
 namespace
 {
-
-static std::vector<VkExtent3D> s_render_view_sizes;
-static std::vector<Allocated_image> s_created_images;
-
-} // namespace
-
+static std::list<Allocated_image> s_created_images;  // need to preserve reference stability
+}
 
 /*static*/ void Allocated_image::set_vk_props(VkPhysicalDevice physical_device,
                                               VkDevice device,
@@ -100,6 +97,7 @@ static std::vector<Allocated_image> s_created_images;
     s_physical_device = physical_device;
     s_device = device;
     s_allocator = allocator;
+    assert(s_created_images.empty());
     s_created_images = {};
 }
 
@@ -130,7 +128,7 @@ static std::vector<Allocated_image> s_created_images;
         if (image.m_params.input_extent.rel_to_size_of_rend_view_idx == render_view_idx)
         {
             image.teardown_image();
-            image.create_image(image.m_params);
+            image.initialize_image();
         }
     }
 }
@@ -147,9 +145,9 @@ static std::vector<Allocated_image> s_created_images;
     }
 }
 
-/*static*/ Allocated_image Allocated_image::create_image_2d(VkFormat format,
-                                                            Image_extent_2d extent,
-                                                            VkImageUsageFlags usage_flags)
+/*static*/ Allocated_image& Allocated_image::create_image_2d(VkFormat format,
+                                                             Image_extent_2d extent,
+                                                             VkImageUsageFlags usage_flags)
 {
     if ((usage_flags & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0)
         throw std::runtime_error("Usage flags has depth stencil attachment.");
@@ -173,7 +171,7 @@ static std::vector<Allocated_image> s_created_images;
     });
 }
 
-/*static*/ Allocated_image Allocated_image::create_image_depth_buffer(Image_extent_2d extent)
+/*static*/ Allocated_image& Allocated_image::create_image_depth_buffer(Image_extent_2d extent)
 {   // Query what depth format is supported -- at least one of below is required to be supported.
     static std::vector<VkFormat> s_format_list{ VK_FORMAT_D32_SFLOAT_S8_UINT,  // Prefer SFLOAT.
                                                 VK_FORMAT_D24_UNORM_S8_UINT }; // Fixed-point is okay too ig ¯\_(ツ)_/¯
@@ -220,10 +218,10 @@ static std::vector<Allocated_image> s_created_images;
     });
 }
 
-/*static*/ Allocated_image Allocated_image::create_image_2d_array(VkFormat format,
-                                                                  Image_extent_2d extent,
-                                                                  uint32_t array_layers,
-                                                                  VkImageUsageFlags usage_flags)
+/*static*/ Allocated_image& Allocated_image::create_image_2d_array(VkFormat format,
+                                                                   Image_extent_2d extent,
+                                                                   uint32_t array_layers,
+                                                                   VkImageUsageFlags usage_flags)
 {
     if ((usage_flags & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0)
         throw std::runtime_error("Usage flags has depth stencil attachment.");
@@ -251,9 +249,9 @@ static std::vector<Allocated_image> s_created_images;
     });
 }
 
-/*static*/ Allocated_image Allocated_image::create_image_3d(VkFormat format,
-                                                            Image_extent_3d extent,
-                                                            VkImageUsageFlags usage_flags)
+/*static*/ Allocated_image& Allocated_image::create_image_3d(VkFormat format,
+                                                             Image_extent_3d extent,
+                                                             VkImageUsageFlags usage_flags)
 {
     if ((usage_flags & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0)
         throw std::runtime_error("Usage flags has depth stencil attachment.");
@@ -487,9 +485,9 @@ uint32_t Allocated_image::get_array_layers() const
     return m_params.array_layers;
 }
 
-/*static*/ Allocated_image Allocated_image::create_image(Create_image_params params)
+/*static*/ Allocated_image& Allocated_image::create_image(Create_image_params params)
 {
-    Allocated_image new_img;
+    auto& new_img = s_created_images.emplace_back();
     new_img.m_params = params;
 
     new_img.initialize_image();

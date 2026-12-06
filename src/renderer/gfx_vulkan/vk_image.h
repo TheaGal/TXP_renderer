@@ -93,20 +93,20 @@ public:
         }
     };
 
-    static Allocated_image create_image_2d(VkFormat format,
-                                           Image_extent_2d extent,
-                                           VkImageUsageFlags usage_flags);
+    static Allocated_image& create_image_2d(VkFormat format,
+                                            Image_extent_2d extent,
+                                            VkImageUsageFlags usage_flags);
 
-    static Allocated_image create_image_depth_buffer(Image_extent_2d extent);
+    static Allocated_image& create_image_depth_buffer(Image_extent_2d extent);
 
-    static Allocated_image create_image_2d_array(VkFormat format,
-                                                 Image_extent_2d extent,
-                                                 uint32_t array_layers,
-                                                 VkImageUsageFlags usage_flags);
+    static Allocated_image& create_image_2d_array(VkFormat format,
+                                                  Image_extent_2d extent,
+                                                  uint32_t array_layers,
+                                                  VkImageUsageFlags usage_flags);
 
-    static Allocated_image create_image_3d(VkFormat format,
-                                           Image_extent_3d extent,
-                                           VkImageUsageFlags usage_flags);
+    static Allocated_image& create_image_3d(VkFormat format,
+                                            Image_extent_3d extent,
+                                            VkImageUsageFlags usage_flags);
 
     /// Default ctor (uninitialized.)
     Allocated_image();
@@ -144,6 +144,7 @@ private:
     inline static uint32_t s_graphics_queue_family_idx;
     inline static uint32_t s_async_compute_queue_family_idx;
     inline static uint32_t s_transfer_queue_family_idx;
+    inline static std::vector<VkExtent3D> s_render_view_sizes;
 
     struct Create_image_params
     {
@@ -164,7 +165,7 @@ private:
         uint32_t view_array_layers = -1;
     };
 
-    static Allocated_image create_image(Create_image_params params);
+    static Allocated_image& create_image(Create_image_params params);
 
     void initialize_image();
     void teardown_image();
