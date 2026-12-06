@@ -93,23 +93,28 @@ public:
         }
     };
 
-    static Allocated_image& create_image_2d(VkFormat format,
+    static Allocated_image* create_image_2d(VkFormat format,
                                             Image_extent_2d extent,
                                             VkImageUsageFlags usage_flags);
 
-    static Allocated_image& create_image_depth_buffer(Image_extent_2d extent);
+    static Allocated_image* create_image_depth_buffer(Image_extent_2d extent);
 
-    static Allocated_image& create_image_2d_array(VkFormat format,
+    static Allocated_image* create_image_2d_array(VkFormat format,
                                                   Image_extent_2d extent,
                                                   uint32_t array_layers,
                                                   VkImageUsageFlags usage_flags);
 
-    static Allocated_image& create_image_3d(VkFormat format,
+    static Allocated_image* create_image_3d(VkFormat format,
                                             Image_extent_3d extent,
                                             VkImageUsageFlags usage_flags);
 
     /// Default ctor (uninitialized.)
     Allocated_image();
+
+    Allocated_image(Allocated_image const&)            = delete;
+    Allocated_image(Allocated_image&&)                 = delete;
+    Allocated_image& operator=(Allocated_image const&) = delete;
+    Allocated_image& operator=(Allocated_image&&)      = delete;
 
     /// Uploads data to image.
     void upload_data_to_image(VkDevice device,

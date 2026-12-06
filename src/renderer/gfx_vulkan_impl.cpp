@@ -462,13 +462,13 @@ void Graphics::Impl::create_debug_atmospheric_scattering_lut_texture_descriptors
         throw std::runtime_error("Failed to create VK sampler.");
 
     // Create descriptors.
-    for (uint32_t i = 0; i < debug_atmospheric_scattering_lut_image.get_array_layers(); i++)
+    for (uint32_t i = 0; i < debug_atmospheric_scattering_lut_image->get_array_layers(); i++)
     {
         std::array<VkDescriptorImageInfo, 1> desc_img_infos{
             VkDescriptorImageInfo{
                 .sampler = debug_atmospheric_scattering_lut_image_slice_sampler,
                 .imageView =
-                    debug_atmospheric_scattering_lut_image.get_image_view_of_array_layer(i),
+                    debug_atmospheric_scattering_lut_image->get_image_view_of_array_layer(i),
                 .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             },
         };
@@ -1210,6 +1210,7 @@ void Graphics::Impl::destroy_vulkan()
     {
         Vk_Image::Allocated_image::teardown_render_view_size_based_images(i);
     }
+    Vk_Image::Allocated_image::teardown_render_view_size_based_images(-1);  // non render view imgs
 
     // for (auto& render_view : render_views)
     // {
@@ -1732,7 +1733,7 @@ void Graphics::Impl::create_shadow_atlas_texture_descriptor()
     std::array<VkDescriptorImageInfo, 1> desc_img_infos{
         VkDescriptorImageInfo{
             .sampler = shadow_atlas_texture_image_sampler,
-            .imageView = shadow_atlas_texture_image.get_image_view(),
+            .imageView = shadow_atlas_texture_image->get_image_view(),
             .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
         },
     };
@@ -1974,8 +1975,8 @@ bool Graphics::Impl::check_render_view_sizes_changed(
     
     for (size_t i = 0; i < rend_view_sizes.size(); i++)
     {
-        if (rend_view_sizes[i].width != render_views[i].color_image.get_extent().width ||
-            rend_view_sizes[i].height != render_views[i].color_image.get_extent().height)
+        if (rend_view_sizes[i].width != render_views[i].color_image->get_extent().width ||
+            rend_view_sizes[i].height != render_views[i].color_image->get_extent().height)
             return true;
     }
 
@@ -2066,8 +2067,8 @@ void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& 
 
         if (i < prev_render_views_size)
         {
-            if (rend_view_size.width == render_view.color_image.get_extent().width &&
-                rend_view_size.height == render_view.color_image.get_extent().height)
+            if (rend_view_size.width == render_view.color_image->get_extent().width &&
+                rend_view_size.height == render_view.color_image->get_extent().height)
                 continue;  // Skip this image since nothing has changed.
 
             // Destroy image since this has changed.
@@ -2082,7 +2083,7 @@ void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& 
 
             render_view.imgui_destination_image_descriptor =
                 ImGui_ImplVulkan_AddTexture(render_view_imgui_image_sampler,
-                                            render_view.destination_image.get_image_view(),
+                                            render_view.destination_image->get_image_view(),
                                             VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 
             // if (i == 0)
@@ -2130,7 +2131,7 @@ void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& 
 
             render_view.imgui_destination_image_descriptor =
                 ImGui_ImplVulkan_AddTexture(render_view_imgui_image_sampler,
-                                            render_view.destination_image.get_image_view(),
+                                            render_view.destination_image->get_image_view(),
                                             VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
             BT::date_deadline(2026, 12, 25);  // @TODO: refactor to think about how to update descriptors like this!!
 

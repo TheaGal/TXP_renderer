@@ -447,22 +447,22 @@ struct Graphics::Impl
     struct Render_view_data
     {
         size_t render_view_idx{ (size_t)-1 };
-        Vk_Image::Allocated_image color_image;
-        Vk_Image::Allocated_image depth_image;
-        Vk_Image::Allocated_image destination_image;
+        Vk_Image::Allocated_image* color_image;
+        Vk_Image::Allocated_image* depth_image;
+        Vk_Image::Allocated_image* destination_image;
         VkDescriptorSet imgui_destination_image_descriptor;
     };
     std::vector<Render_view_data> render_views;
     VkSampler render_view_imgui_image_sampler{ VK_NULL_HANDLE };
 
     /// Clouds image data.
-    Vk_Image::Allocated_image clouds_image;
+    Vk_Image::Allocated_image* clouds_image;
 
     /// Atmospheric scattering LUT image data.
-    Vk_Image::Allocated_image atmospheric_scattering_lut_image;
+    Vk_Image::Allocated_image* atmospheric_scattering_lut_image;
 
     bool request_debug_atmospheric_scattering_slice_image_copy_next_frame{ false };
-    Vk_Image::Allocated_image debug_atmospheric_scattering_lut_image;
+    Vk_Image::Allocated_image* debug_atmospheric_scattering_lut_image;
     VkSampler debug_atmospheric_scattering_lut_image_slice_sampler;
 
     std::vector<VkDescriptorSet> debug_atmospheric_scattering_lut_image_slice_descriptors;
@@ -471,7 +471,7 @@ struct Graphics::Impl
     void create_debug_atmospheric_scattering_lut_texture_descriptors();  // @TODO: move this to better spot?
 
     /// UI image data.
-    Vk_Image::Allocated_image ui_image;
+    Vk_Image::Allocated_image* ui_image;
 
     /// Helper for loading shader module.
     VkShaderModule load_shader_module(std::string const& fname)
@@ -699,8 +699,8 @@ struct Graphics::Impl
     Descriptor_allocator global_descriptor_allocator;
 
     /// Descriptor set for `shadow_atlas_texture`.
-    Vk_Image::Allocated_image shadow_atlas_texture_image;
-    Vk_Image::Allocated_image shadow_atlas_depth_image;
+    Vk_Image::Allocated_image* shadow_atlas_texture_image;
+    Vk_Image::Allocated_image* shadow_atlas_depth_image;
     VkSampler shadow_atlas_texture_image_sampler;
 
     VkDescriptorSet shadow_atlas_texture_descriptor_set;

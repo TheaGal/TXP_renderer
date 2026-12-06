@@ -12,6 +12,8 @@
 #include "btlogger.h"
 #include "vk_structs.h"
 
+#include <cinttypes>
+#include <cstdint>
 #include <list>
 #include <stdexcept>
 #include <vector>
@@ -98,7 +100,7 @@ static std::list<Allocated_image> s_created_images;  // need to preserve referen
     s_device = device;
     s_allocator = allocator;
     assert(s_created_images.empty());
-    s_created_images = {};
+    s_created_images.clear();
 }
 
 /*static*/ void Allocated_image::set_render_view_sizes(
@@ -121,9 +123,32 @@ static std::list<Allocated_image> s_created_images;  // need to preserve referen
 
 /*static*/ void Allocated_image::update_render_view_size_based_images(size_t const render_view_idx)
 {
+    // @THEA: why do you need this mem test??!? iterating over the std::list is only for when we're
+    //        recreating the swapchain or tearing down!!
+#define VK_IMAGE_DO_STD_LIST_MEM_ADDR_DIFF_TEST 0
+#if VK_IMAGE_DO_STD_LIST_MEM_ADDR_DIFF_TEST
+    bool first{ true };
+    uintptr_t prev_memaddr;  // @DEBUG: get std::list mem jumping stats
+#endif // VK_IMAGE_DO_STD_LIST_MEM_ADDR_DIFF_TEST
+
     // Find render view size dependant images for render view.
     for (auto& image : s_created_images)
     {
+    #if VK_IMAGE_DO_STD_LIST_MEM_ADDR_DIFF_TEST
+        // Mem jump stats.
+        auto const cur_memaddr{ reinterpret_cast<uintptr_t>(&image) };
+        if (!first)
+        {
+            uintptr_t const addr_diff{ cur_memaddr > prev_memaddr ? cur_memaddr - prev_memaddr
+                                                                  : prev_memaddr - cur_memaddr };
+            BT_INFOF("std::list memaddr diff (sizeof(Allocated_image) = %lu) : %" PRIuPTR,
+                     sizeof(Allocated_image),
+                     addr_diff);
+        }
+        prev_memaddr = cur_memaddr;
+        first = false;
+    #endif // VK_IMAGE_DO_STD_LIST_MEM_ADDR_DIFF_TEST
+
         // Rebuild.
         if (image.m_params.input_extent.rel_to_size_of_rend_view_idx == render_view_idx)
         {
@@ -145,14 +170,14 @@ static std::list<Allocated_image> s_created_images;  // need to preserve referen
     }
 }
 
-/*static*/ Allocated_image& Allocated_image::create_image_2d(VkFormat format,
+/*static*/ Allocated_image* Allocated_image::create_image_2d(VkFormat format,
                                                              Image_extent_2d extent,
                                                              VkImageUsageFlags usage_flags)
 {
     if ((usage_flags & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0)
         throw std::runtime_error("Usage flags has depth stencil attachment.");
 
-    return create_image({
+    return &create_image({
         .image_type = VK_IMAGE_TYPE_2D,
         .image_view_type = VK_IMAGE_VIEW_TYPE_2D,
         .format = format,
@@ -171,7 +196,7 @@ static std::list<Allocated_image> s_created_images;  // need to preserve referen
     });
 }
 
-/*static*/ Allocated_image& Allocated_image::create_image_depth_buffer(Image_extent_2d extent)
+/*static*/ Allocated_image* Allocated_image::create_image_depth_buffer(Image_extent_2d extent)
 {   // Query what depth format is supported -- at least one of below is required to be supported.
     static std::vector<VkFormat> s_format_list{ VK_FORMAT_D32_SFLOAT_S8_UINT,  // Prefer SFLOAT.
                                                 VK_FORMAT_D24_UNORM_S8_UINT }; // Fixed-point is okay too ig ¯\_(ツ)_/¯
@@ -198,7 +223,7 @@ static std::list<Allocated_image> s_created_images;  // need to preserve referen
     }
 
     // Create actual image.
-    return create_image({
+    return &create_image({
         .image_type = VK_IMAGE_TYPE_2D,
         .image_view_type = VK_IMAGE_VIEW_TYPE_2D,
         .format = depth_format,
@@ -218,7 +243,7 @@ static std::list<Allocated_image> s_created_images;  // need to preserve referen
     });
 }
 
-/*static*/ Allocated_image& Allocated_image::create_image_2d_array(VkFormat format,
+/*static*/ Allocated_image* Allocated_image::create_image_2d_array(VkFormat format,
                                                                    Image_extent_2d extent,
                                                                    uint32_t array_layers,
                                                                    VkImageUsageFlags usage_flags)
@@ -226,7 +251,7 @@ static std::list<Allocated_image> s_created_images;  // need to preserve referen
     if ((usage_flags & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0)
         throw std::runtime_error("Usage flags has depth stencil attachment.");
 
-    return create_image({
+    return &create_image({
         .image_type = VK_IMAGE_TYPE_2D,
         .image_view_type = VK_IMAGE_VIEW_TYPE_2D,
         .format = format,
@@ -249,14 +274,14 @@ static std::list<Allocated_image> s_created_images;  // need to preserve referen
     });
 }
 
-/*static*/ Allocated_image& Allocated_image::create_image_3d(VkFormat format,
+/*static*/ Allocated_image* Allocated_image::create_image_3d(VkFormat format,
                                                              Image_extent_3d extent,
                                                              VkImageUsageFlags usage_flags)
 {
     if ((usage_flags & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0)
         throw std::runtime_error("Usage flags has depth stencil attachment.");
 
-    return create_image({
+    return &create_image({
         .image_type = VK_IMAGE_TYPE_3D,
         .image_view_type = VK_IMAGE_VIEW_TYPE_3D,
         .format = format,

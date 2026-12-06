@@ -287,15 +287,15 @@ void TXP::Graphics::begin_rendering_shadows()
 {
     ZoneScoped;
 
-    auto& color_image{ m_pimpl->shadow_atlas_texture_image };
-    auto& depth_image{ m_pimpl->shadow_atlas_depth_image };
+    auto* color_image{ m_pimpl->shadow_atlas_texture_image };
+    auto* depth_image{ m_pimpl->shadow_atlas_depth_image };
 
-    m_pimpl->begin_rendering(color_image,
+    m_pimpl->begin_rendering(*color_image,
                              vec4{ std::numeric_limits<float_t>::max(),
                                    std::numeric_limits<float_t>::max(),
                                    std::numeric_limits<float_t>::max(),
                                    1 },
-                             &depth_image);
+                             depth_image);
 }
 
 void TXP::Graphics::end_rendering_shadows()
@@ -309,10 +309,10 @@ void TXP::Graphics::begin_rendering_render_view(size_t rend_view_idx)
 {
     ZoneScoped;
 
-    auto& color_image{ m_pimpl->render_views[rend_view_idx].color_image };
-    auto& depth_image{ m_pimpl->render_views[rend_view_idx].depth_image };
+    auto* color_image{ m_pimpl->render_views[rend_view_idx].color_image };
+    auto* depth_image{ m_pimpl->render_views[rend_view_idx].depth_image };
 
-    m_pimpl->begin_rendering(color_image, vec4{ 0.0882, 0.180, 0.119, 1 }, &depth_image);
+    m_pimpl->begin_rendering(*color_image, vec4{ 0.0882, 0.180, 0.119, 1 }, depth_image);
 }
 
 void TXP::Graphics::end_rendering_render_view(size_t /*rend_view_idx*/)
@@ -326,7 +326,7 @@ void TXP::Graphics::begin_rendering_ui()
 {
     ZoneScoped;
 
-    m_pimpl->begin_rendering(m_pimpl->ui_image, vec4{ 0, 0, 0, 0 }, nullptr);
+    m_pimpl->begin_rendering(*m_pimpl->ui_image, vec4{ 0, 0, 0, 0 }, nullptr);
 }
 
 void TXP::Graphics::end_rendering_ui()
@@ -359,18 +359,19 @@ void TXP::Graphics::copy_atmospheric_scattering_lut_to_debug_slice_image()
     m_pimpl->request_debug_atmospheric_scattering_slice_image_copy_next_frame = false;
 
     m_pimpl->copy_3d_image_to_2d_array_image(
-        m_pimpl->atmospheric_scattering_lut_image.get_image(),
-        m_pimpl->atmospheric_scattering_lut_image.get_extent(),
-        m_pimpl->debug_atmospheric_scattering_lut_image.get_image());
+        m_pimpl->atmospheric_scattering_lut_image->get_image(),
+        m_pimpl->atmospheric_scattering_lut_image->get_extent(),
+        m_pimpl->debug_atmospheric_scattering_lut_image->get_image());
 }
 
 void TXP::Graphics::asdfasdf()
 {
     auto cmd{ m_pimpl->get_current_frame().graphics_queue_command_buffer.get() };
 
-    Vk_Image::Image::transition_to(cmd,
-                                   { { &m_pimpl->debug_atmospheric_scattering_lut_image.get_image(),
-                                       VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL } });
+    Vk_Image::Image::transition_to(
+        cmd,
+        { { &m_pimpl->debug_atmospheric_scattering_lut_image->get_image(),
+            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL } });
     BT::date_deadline(2026, 12, 10);  // @TODO: delete this once you have a working volumetric fog using the atmospheric scattering
 }
 
@@ -437,8 +438,8 @@ void TXP::Graphics::render_hdr_to_ldr_postprocessing(size_t rend_view_idx,
     case LDR_TARGET_SWAPCHAIN:
     {
         auto const& swapchain_extent{ m_pimpl->gfx.swapchain_extent };
-        m_pimpl->blit_image(image.get_image(),
-                            image.get_extent(),
+        m_pimpl->blit_image(image->get_image(),
+                            image->get_extent(),
                             m_pimpl->gfx.swapchain_images[m_pimpl->current_swapchain_image_idx],
                             VkExtent3D{ .width = swapchain_extent.width,
                                         .height = swapchain_extent.height,
@@ -450,7 +451,7 @@ void TXP::Graphics::render_hdr_to_ldr_postprocessing(size_t rend_view_idx,
     {
         Vk_Image::Image::transition_to(
             m_pimpl->get_current_frame().graphics_queue_command_buffer.get(),
-            { { &image.get_image(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL } });
+            { { &image->get_image(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL } });
         break;
     }
     }

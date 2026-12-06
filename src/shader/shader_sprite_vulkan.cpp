@@ -268,7 +268,7 @@ struct Shader_sprite::Impl
         };
 
         std::vector<VkFormat> color_attachment_formats{
-            g.ui_image.get_format(),
+            g.ui_image->get_format(),
         };
         VkPipelineRenderingCreateInfo dynamic_rendering_info{
             .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
@@ -683,8 +683,8 @@ void Shader_sprite::draw(UI_state const& ui_state, float_t camera_view_aspect_ra
     auto cmd{ current_frame.graphics_queue_command_buffer.get() };
 
     // Setup render.
-    uint32_t image_width{ p.g.ui_image.get_extent().width };
-    uint32_t image_height{ p.g.ui_image.get_extent().height };
+    uint32_t image_width{ p.g.ui_image->get_extent().width };
+    uint32_t image_height{ p.g.ui_image->get_extent().height };
 
     VkViewport viewport{ .width = static_cast<float_t>(image_width),
                          .height = static_cast<float_t>(image_height),

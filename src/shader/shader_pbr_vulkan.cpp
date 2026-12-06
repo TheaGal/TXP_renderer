@@ -190,13 +190,13 @@ struct Shader_pbr::Impl
         };
 
         std::vector<VkFormat> color_attachment_formats{
-            g.render_views[0].color_image.get_format(),
+            g.render_views[0].color_image->get_format(),
         };
         VkPipelineRenderingCreateInfo dynamic_rendering_info{
             .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
             .colorAttachmentCount = static_cast<uint32_t>(color_attachment_formats.size()),
             .pColorAttachmentFormats = color_attachment_formats.data(),
-            .depthAttachmentFormat = g.render_views[0].depth_image.get_format(),
+            .depthAttachmentFormat = g.render_views[0].depth_image->get_format(),
         };
 
         VkPipelineColorBlendAttachmentState blend_attachment{ .colorWriteMask = 0xf, };
@@ -461,15 +461,15 @@ void Shader_pbr::draw(std::vector<Render_object> const& render_object_list,
                 "Draw Shader_pbr");
 
     // Render.
-    VkViewport viewport{ .width = static_cast<float_t>(render_view.color_image.get_extent().width),
+    VkViewport viewport{ .width = static_cast<float_t>(render_view.color_image->get_extent().width),
                          .height =
-                             static_cast<float_t>(render_view.color_image.get_extent().height),
+                             static_cast<float_t>(render_view.color_image->get_extent().height),
                          .minDepth = 0.0f,
                          .maxDepth = 1.0f };
     vkCmdSetViewport(cmd, 0, 1, &viewport);
 
-    VkRect2D scissor{ .extent{ .width = render_view.color_image.get_extent().width,
-                               .height = render_view.color_image.get_extent().height } };
+    VkRect2D scissor{ .extent{ .width = render_view.color_image->get_extent().width,
+                               .height = render_view.color_image->get_extent().height } };
     vkCmdSetScissor(cmd, 0, 1, &scissor);
 
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p.shader_pipeline.pipeline);

@@ -167,13 +167,13 @@ struct Shader_directional_light_shadow::Impl
         };
 
         std::vector<VkFormat> color_attachment_formats{
-            g.shadow_atlas_texture_image.get_format(),
+            g.shadow_atlas_texture_image->get_format(),
         };
         VkPipelineRenderingCreateInfo dynamic_rendering_info{
             .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
             .colorAttachmentCount = static_cast<uint32_t>(color_attachment_formats.size()),
             .pColorAttachmentFormats = color_attachment_formats.data(),
-            .depthAttachmentFormat = g.shadow_atlas_depth_image.get_format(),
+            .depthAttachmentFormat = g.shadow_atlas_depth_image->get_format(),
         };
 
         VkPipelineColorBlendAttachmentState blend_attachment{ .colorWriteMask = 0xf, };
@@ -441,7 +441,7 @@ void Shader_directional_light_shadow::wait_until_completion()
     auto cmd{ p.g.get_current_frame().graphics_queue_command_buffer.get() };
 
     Vk_Image::Image::transition_to(cmd,
-                                   { { &p.g.shadow_atlas_texture_image.get_image(),
+                                   { { &p.g.shadow_atlas_texture_image->get_image(),
                                        VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL } });
 }
 

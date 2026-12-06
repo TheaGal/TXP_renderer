@@ -157,12 +157,12 @@ struct Shader_clouds::Impl
             k_cloud_volume_extent,
             VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
 
-        cloud_volume_image.upload_data_to_image(device,
-                                                allocator,
-                                                g.gfx.graphics_queue,
-                                                g.gfx.graphics_queue_family_idx,
-                                                cloud_volume_data,
-                                                sizeof(cloud_volume_data));
+        cloud_volume_image->upload_data_to_image(device,
+                                                 allocator,
+                                                 g.gfx.graphics_queue,
+                                                 g.gfx.graphics_queue_family_idx,
+                                                 cloud_volume_data,
+                                                 sizeof(cloud_volume_data));
     }
 
     ~Impl()
@@ -187,11 +187,11 @@ struct Shader_clouds::Impl
         auto& render_view{ g.render_views[render_view_idx] };
 
         // Insert image refs.
-        sp.descriptor_set_images.emplace_back(&cloud_volume_image.get_image());
-        sp.descriptor_set_images.emplace_back(&render_view.depth_image.get_image());
-        sp.descriptor_set_images.emplace_back(&g.clouds_image.get_image());
+        sp.descriptor_set_images.emplace_back(&cloud_volume_image->get_image());
+        sp.descriptor_set_images.emplace_back(&render_view.depth_image->get_image());
+        sp.descriptor_set_images.emplace_back(&g.clouds_image->get_image());
 
-        sp.destination_image = &g.clouds_image.get_image();
+        sp.destination_image = &g.clouds_image->get_image();
 
         // Allocate needed descriptors.
         if (sp.descriptor_set == VK_NULL_HANDLE)
@@ -201,9 +201,9 @@ struct Shader_clouds::Impl
 
         // Write descriptors.
         std::vector<std::pair<VkImageView, VkDescriptorType>> const image_views_w_desc_type{
-            { cloud_volume_image.get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
-            { render_view.depth_image.get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
-            { g.clouds_image.get_image_view(), VK_DESCRIPTOR_TYPE_STORAGE_IMAGE },
+            { cloud_volume_image->get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
+            { render_view.depth_image->get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
+            { g.clouds_image->get_image_view(), VK_DESCRIPTOR_TYPE_STORAGE_IMAGE },
         };
 
         std::vector<VkDescriptorImageInfo> desc_image_infos;
@@ -248,7 +248,7 @@ struct Shader_clouds::Impl
     std::string compute_entry_point_name;
     VkExtent3D thread_grp_sizes;
 
-    Vk_Image::Allocated_image cloud_volume_image;
+    Vk_Image::Allocated_image* cloud_volume_image;
 
     /// Shader pipeline info for this shader.
     struct Shader_pipeline
@@ -349,7 +349,7 @@ void Shader_clouds::compute(Camera_internal const& camera, void* render_view_par
                               thread_group_sizes.depth);
         };
 
-    k_cmd_dispatch_fn(cmd, p.g.clouds_image.get_extent(), p.thread_grp_sizes);
+    k_cmd_dispatch_fn(cmd, p.g.clouds_image->get_extent(), p.thread_grp_sizes);
 
     // @NOTE: this gets transitioned before next image use, so no need for a
     //        `wait_until_completion()` step.

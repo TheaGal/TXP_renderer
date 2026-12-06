@@ -152,12 +152,12 @@ struct Shader_postprocess::Impl
             // Create map entry.
             std::vector<Vk_Image::Image*> descriptor_set_images;
             descriptor_set_images.reserve(render_view_idx == 0 ? 4 : 2);
-            descriptor_set_images.emplace_back(&render_view.color_image.get_image());
-            descriptor_set_images.emplace_back(&render_view.destination_image.get_image());
+            descriptor_set_images.emplace_back(&render_view.color_image->get_image());
+            descriptor_set_images.emplace_back(&render_view.destination_image->get_image());
             if (render_view_idx == 0)
             {
-                descriptor_set_images.emplace_back(&g.clouds_image.get_image());
-                descriptor_set_images.emplace_back(&g.ui_image.get_image());
+                descriptor_set_images.emplace_back(&g.clouds_image->get_image());
+                descriptor_set_images.emplace_back(&g.ui_image->get_image());
             }
 
             sp.per_render_view_data_map[&render_view] = {
@@ -176,10 +176,11 @@ struct Shader_postprocess::Impl
             VkDescriptorSet dest_descriptor_set{ sp.allocated_descriptor_sets[render_view_idx] };
 
             std::vector<std::pair<VkImageView, VkDescriptorType>> const image_views_w_desc_type{
-                { render_view.color_image.get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
-                { g.clouds_image.get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
-                { g.ui_image.get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
-                { render_view.destination_image.get_image_view(), VK_DESCRIPTOR_TYPE_STORAGE_IMAGE },
+                { render_view.color_image->get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
+                { g.clouds_image->get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
+                { g.ui_image->get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
+                { render_view.destination_image->get_image_view(),
+                  VK_DESCRIPTOR_TYPE_STORAGE_IMAGE },
             };
 
             std::vector<VkDescriptorImageInfo> desc_image_infos;
@@ -213,7 +214,7 @@ struct Shader_postprocess::Impl
                                    nullptr);
 
             // Destination image entry.
-            sp.destination_images.emplace_back(&render_view.destination_image.get_image());
+            sp.destination_images.emplace_back(&render_view.destination_image->get_image());
 
             render_view_idx++;
         }
@@ -330,7 +331,7 @@ void Shader_postprocess::compute(bool do_full_postprocess, void* render_view_par
                               thread_group_sizes.depth);
         };
 
-    k_cmd_dispatch_fn(cmd, render_view.color_image.get_extent(), p.thread_grp_sizes);
+    k_cmd_dispatch_fn(cmd, render_view.color_image->get_extent(), p.thread_grp_sizes);
 }
 
 void Shader_postprocess::wait_until_completion()

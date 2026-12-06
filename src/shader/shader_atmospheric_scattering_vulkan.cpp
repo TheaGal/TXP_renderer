@@ -148,9 +148,9 @@ struct Shader_atmospheric_scattering::Impl
         sp.descriptor_set_images.reserve(1);
 
         // Build descriptors.
-        sp.descriptor_set_images.emplace_back(&g.atmospheric_scattering_lut_image.get_image());
+        sp.descriptor_set_images.emplace_back(&g.atmospheric_scattering_lut_image->get_image());
 
-        sp.destination_image = &g.atmospheric_scattering_lut_image.get_image();
+        sp.destination_image = &g.atmospheric_scattering_lut_image->get_image();
 
         // Allocate needed descriptors.
         if (sp.descriptor_set == VK_NULL_HANDLE)
@@ -160,7 +160,7 @@ struct Shader_atmospheric_scattering::Impl
 
         // Write descriptors.
         std::vector<std::pair<VkImageView, VkDescriptorType>> const image_views_w_desc_type{
-            { g.atmospheric_scattering_lut_image.get_image_view(), VK_DESCRIPTOR_TYPE_STORAGE_IMAGE },
+            { g.atmospheric_scattering_lut_image->get_image_view(), VK_DESCRIPTOR_TYPE_STORAGE_IMAGE },
         };
 
         std::vector<VkDescriptorImageInfo> desc_image_infos;
@@ -322,7 +322,7 @@ void Shader_atmospheric_scattering::compute(Camera_internal const& camera, void*
                               thread_group_sizes.depth);
         };
 
-    auto compute_extent{ p.g.atmospheric_scattering_lut_image.get_extent() };
+    auto compute_extent{ p.g.atmospheric_scattering_lut_image->get_extent() };
 
     uint32_t const lut_depth_slices{ compute_extent.depth };
     compute_extent.depth = 1;  // only evaluate one depth slice at a time
