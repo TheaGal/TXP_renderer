@@ -172,7 +172,7 @@ private:
 
     static Allocated_image& create_image(Create_image_params params);
 
-    void initialize_image();
+    void setup_image();
     void teardown_image();
 
     bool m_initialized{ false };

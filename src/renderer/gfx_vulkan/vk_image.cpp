@@ -153,7 +153,7 @@ static std::list<Allocated_image> s_created_images;  // need to preserve referen
         if (image.m_params.input_extent.rel_to_size_of_rend_view_idx == render_view_idx)
         {
             image.teardown_image();
-            image.initialize_image();
+            image.setup_image();
         }
     }
 }
@@ -515,12 +515,12 @@ uint32_t Allocated_image::get_array_layers() const
     auto& new_img = s_created_images.emplace_back();
     new_img.m_params = params;
 
-    new_img.initialize_image();
+    new_img.setup_image();
 
     return new_img;
 }
 
-void Allocated_image::initialize_image()
+void Allocated_image::setup_image()
 {
     assert(!m_initialized);
 
