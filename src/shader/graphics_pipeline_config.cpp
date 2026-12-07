@@ -1,5 +1,6 @@
 #include "graphics_pipeline_config.h"
 
+#include "debug/debug_render_job_internal.h"
 #include "material_organizer/material_organizer.h"
 #include "render_object/vertex.h"
 #include "renderer/gfx_vulkan_impl.h"
@@ -71,7 +72,24 @@ Shader::Vertex_input const& Shader::sprite_vertex_input()
 
 Shader::Vertex_input const& Shader::debug_line_vertex_input()
 {
-    assert(false);
+    static Vertex_input const k_input{
+        .vertex_binding = {
+            .binding = 0,
+            .stride = sizeof(debug::Debug_line_vertex),
+            .inputRate = VK_VERTEX_INPUT_RATE_VERTEX,
+        },
+        .vertex_attributes = {{ .location = 0,
+              .binding = 0,
+              .format = VK_FORMAT_R32G32B32_SFLOAT,
+              .offset = offsetof(debug::Debug_line_vertex, position_x) },
+            { .location = 1,
+              .binding = 0,
+              .format = VK_FORMAT_R32G32B32A32_SFLOAT,
+              .offset = offsetof(debug::Debug_line_vertex, color_r) },
+        },
+    };
+
+    return k_input;
 }
 
 Shader::Gfx_pipeline_config Shader::make_gfx_pipeline_config(
