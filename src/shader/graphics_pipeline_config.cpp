@@ -155,6 +155,12 @@ Shader::Gfx_pipeline_config Shader::make_gfx_pipeline_config(
     return config;
 }
 
+namespace
+{
+std::vector<VkPipelineLayout> s_built_pipeline_layouts;
+std::vector<VkPipeline> s_built_pipelines;
+} // namespace
+
 std::pair<VkPipelineLayout, VkPipeline> Shader::build_gfx_pipeline(
     char const* shader_name,
     void* graphics,
@@ -277,7 +283,19 @@ std::pair<VkPipelineLayout, VkPipeline> Shader::build_gfx_pipeline(
     // Cleanup.
     vkDestroyShaderModule(g.gfx.device, shader_module, nullptr);
 
+    s_built_pipeline_layouts.emplace_back(pipeline_layout);
+    s_built_pipelines.emplace_back(pipeline);
+
     return { pipeline_layout, pipeline };
+}
+
+void Shader::destroy_built_pipelines(VkDevice device)
+{
+    for (auto* pipeline_layout : s_built_pipeline_layouts)
+        vkDestroyPipelineLayout(device, pipeline_layout, nullptr);
+
+    for (auto* pipeline : s_built_pipelines)
+        vkDestroyPipeline(device, pipeline, nullptr);
 }
 
 } // namespace TXP

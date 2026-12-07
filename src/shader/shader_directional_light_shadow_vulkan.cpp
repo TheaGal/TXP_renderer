@@ -68,8 +68,6 @@ struct Shader_directional_light_shadow::Impl
 
     ~Impl()
     {
-        vkDestroyPipelineLayout(device, shader_pipeline.pipeline_layout, nullptr);
-        vkDestroyPipeline(device, shader_pipeline.pipeline, nullptr);
     }
 
 

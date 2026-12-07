@@ -68,5 +68,8 @@ std::pair<VkPipelineLayout, VkPipeline> build_gfx_pipeline(char const* shader_na
                                                            Material_organizer* material_organizer,
                                                            Gfx_pipeline_config&& config);
 
+/// Tears down all built pipelines.
+void destroy_built_pipelines(VkDevice device);
+
 } // namespace Shader
 } // namespace TXP

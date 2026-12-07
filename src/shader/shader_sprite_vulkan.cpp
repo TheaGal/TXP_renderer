@@ -210,9 +210,6 @@ struct Shader_sprite::Impl
         {
             uploaded_mesh.model_buffer->vertex_index_buffer.destroy();
         }
-
-        vkDestroyPipelineLayout(device, shader_pipeline.pipeline_layout, nullptr);
-        vkDestroyPipeline(device, shader_pipeline.pipeline, nullptr);
     }
 
 

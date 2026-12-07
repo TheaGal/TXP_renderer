@@ -39,8 +39,7 @@
 #include "render_object/vertex.h"
 #include "renderer/gfx.h"
 #include "renderer/types.h"
-#include "txp_renderer/callbacks.h"
-#include "txp_renderer/debug/debug_printable_info.h"
+#include "shader/graphics_pipeline_config.h"
 #include "txp_renderer/debug/debug_render_job.h"
 #include "txp_renderer/input_handler/input_handler.h"
 #include "txp_renderer/renderer.h"
@@ -1230,6 +1229,8 @@ void Graphics::Impl::destroy_vulkan()
         frame.graphics_queue_command_buffer.tracy_vk_ctx_destroy();
     #endif // TRACY_ENABLE
     }
+
+    Shader::destroy_built_pipelines(gfx.device);
 
     vmaDestroyAllocator(gfx.allocator);
 

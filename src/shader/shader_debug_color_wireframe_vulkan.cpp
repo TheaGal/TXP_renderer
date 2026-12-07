@@ -83,8 +83,6 @@ struct Shader_debug_color_wireframe::Impl
 
     ~Impl()
     {
-        vkDestroyPipelineLayout(device, shader_pipeline.pipeline_layout, nullptr);
-        vkDestroyPipeline(device, shader_pipeline.pipeline, nullptr);
         if (material_param_set_collection_buffer.is_created())
             material_param_set_collection_buffer.destroy();
     }

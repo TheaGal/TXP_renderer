@@ -63,8 +63,6 @@ struct Shader_debug_color_grad_line::Impl
 
     ~Impl()
     {
-        vkDestroyPipelineLayout(device, shader_pipeline.pipeline_layout, nullptr);
-        vkDestroyPipeline(device, shader_pipeline.pipeline, nullptr);
         debug_lines_vertex_buffer.destroy();
     }
 
