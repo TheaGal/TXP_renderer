@@ -146,7 +146,6 @@ struct Shader_atmospheric_scattering::Impl
     VkDevice device;
     VmaAllocator allocator;
 
-    std::string compute_entry_point_name;
     VkExtent3D thread_grp_sizes;
 
     uint32_t cur_lut_depth_slice_idx{ 0 };

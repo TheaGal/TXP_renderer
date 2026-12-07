@@ -186,7 +186,6 @@ struct Shader_clouds::Impl
     VkDevice device;
     VmaAllocator allocator;
 
-    std::string compute_entry_point_name;
     VkExtent3D thread_grp_sizes;
 
     Vk_Image::Allocated_image* cloud_volume_image;

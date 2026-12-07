@@ -2115,6 +2115,24 @@ void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& 
                     half_res_extent,
                     VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT);
 
+                // Create volumetric fog ping pong images.
+                Vk_Image::Allocated_image::Image_extent_3d const twelfth_res_extent{
+                    .width = (1.0 / 12.0),  // 1920x1080 becomes 160x90x64
+                    .height = (1.0 / 12.0),
+                    .depth = 64,
+                    .rel_to_size_of_rend_view_idx = render_view.render_view_idx
+                };
+
+                volumetric_fog_per_depth_slice_image = Vk_Image::Allocated_image::create_image_3d(
+                    VK_FORMAT_R16G16B16A16_SFLOAT,
+                    twelfth_res_extent,
+                    VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT);
+
+                volumetric_fog_propagated_image = Vk_Image::Allocated_image::create_image_3d(
+                    VK_FORMAT_R16G16B16A16_SFLOAT,
+                    twelfth_res_extent,
+                    VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT);
+
                 // Create UI image.
                 ui_image = Vk_Image::Allocated_image::create_image_2d(
                     VK_FORMAT_R8G8B8A8_UNORM,

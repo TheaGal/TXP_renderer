@@ -470,6 +470,10 @@ struct Graphics::Impl
 
     void create_debug_atmospheric_scattering_lut_texture_descriptors();  // @TODO: move this to better spot?
 
+    /// Volumetric fog 3D image (bit of a ping pong).
+    Vk_Image::Allocated_image* volumetric_fog_per_depth_slice_image;
+    Vk_Image::Allocated_image* volumetric_fog_propagated_image;
+
     /// UI image data.
     Vk_Image::Allocated_image* ui_image;
 

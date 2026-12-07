@@ -184,6 +184,8 @@ set(ASSET_DIR_FILES
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/skinned_model.shadrefl
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/sprite.shader
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/sprite.shadrefl
+    ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/volumetric_fog_per_depth_slice.shader
+    ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/volumetric_fog_per_depth_slice.shadrefl
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/textures/default_tex.ktx2
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/textures/tiles084_normal.ktx2
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/textures/tiles084_physdesc.ktx2
@@ -313,6 +315,8 @@ set(MAIN_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/shader_sprite_vulkan.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/shader_support.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/shader_support.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/shader_volumetric_fog_per_depth_slice.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/shader_volumetric_fog_per_depth_slice_vulkan.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/shader_creation/reflection_structs.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/shader_creation/shader_creation.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/shader_creation/shader_creation.h

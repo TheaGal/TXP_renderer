@@ -167,7 +167,6 @@ struct Shader_postprocess::Impl
     TXP::Graphics::Impl& g;
     VkDevice device;
 
-    std::string compute_entry_point_name;
     VkExtent3D thread_grp_sizes;
 
     /// Shader pipeline info for this shader.
