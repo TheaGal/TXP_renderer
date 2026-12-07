@@ -4,15 +4,12 @@
 #include "shader_postprocess.h"
 // clang-format on
 
-#include "btlogger.h"
 #include "renderer/gfx_vulkan/vk_image.h"
 #include "renderer/gfx_vulkan_impl.h"
-#include "shader/shader_support.h"
-#include "shader_creation/shader_creation.h"
+#include "shader/graphics_pipeline_config.h"
 #include "vulkan/vulkan_core.h"
 
 #include <memory>
-#include <stdexcept>
 #include <tracy/Tracy.hpp>
 #include <unordered_map>
 #include <vector>
@@ -38,13 +35,6 @@ struct Shader_postprocess::Impl
         : g(graphics)
         , device(g.gfx.device)
     {
-        Shader_Support::fetch_compute_shader_info(k_name,
-                                                  compute_entry_point_name,
-                                                  thread_grp_sizes.width,
-                                                  thread_grp_sizes.height,
-                                                  thread_grp_sizes.depth);
-
-
         // @TODO: for vv below vv pull out the `build_Descriptor_layout()` and
         //        `load_shader_module()` functions.
         // @AMEND: @THEA: what does this todo mean above?
@@ -69,65 +59,15 @@ struct Shader_postprocess::Impl
         ////////////////////////////////////////////////////////////////////////////////////////////
         // Pipeline.
 
-        VkResult err;
-
-        // Create pipeline layout.
-        VkPushConstantRange push_constant_range{ .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
-                                                 .size =
-                                                     sizeof(Shader_postprocess_push_constants) };
-        VkPipelineLayoutCreateInfo pipeline_layout_info{
-            .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-            .pNext = nullptr,
-            .setLayoutCount = 1,
-            .pSetLayouts = &shader_pipeline.descriptor_layout,
-            .pushConstantRangeCount = 1,
-            .pPushConstantRanges = &push_constant_range,
-        };
-
-        err = vkCreatePipelineLayout(device,
-                                     &pipeline_layout_info,
-                                     nullptr,
-                                     &shader_pipeline.pipeline_layout);
-        if (err)
-            throw std::runtime_error("Failed to create pipeline layout.");
-
         // Create pipeline.
-        VkShaderModule shader_module{ g.load_shader_module(
-            Shader_Creation::get_shader_module_path(k_name)) };
+        auto pipeline_config =
+            make_compute_pipeline_config(sizeof(Shader_postprocess_push_constants),
+                                         {
+                                             shader_pipeline.descriptor_layout,
+                                         });
 
-        VkPipelineShaderStageCreateInfo stage_info{
-            .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-            .pNext = nullptr,
-            .stage = VK_SHADER_STAGE_COMPUTE_BIT,
-            .module = shader_module,
-            .pName = compute_entry_point_name.c_str(),
-            // .pSpecializationInfo = nullptr,  // @RESEARCH: research this if you want!
-        };
-
-        VkComputePipelineCreateInfo compute_pipeline_info{
-            .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
-            .pNext = nullptr,
-            .stage = stage_info,
-            .layout = shader_pipeline.pipeline_layout,
-        };
-
-        err = vkCreateComputePipelines(device,
-                                       VK_NULL_HANDLE,
-                                       1,
-                                       &compute_pipeline_info,
-                                       nullptr,
-                                       &shader_pipeline.pipeline);
-        if (err)
-            throw std::runtime_error("Failed to create compute pipeline.");
-
-        // Cleanup.
-        vkDestroyShaderModule(device, shader_module, nullptr);
-    }
-
-    ~Impl()
-    {
-        vkDestroyPipelineLayout(device, shader_pipeline.pipeline_layout, nullptr);
-        vkDestroyPipeline(device, shader_pipeline.pipeline, nullptr);
+        std::tie(shader_pipeline.pipeline_layout, shader_pipeline.pipeline) =
+            build_compute_pipeline(k_name, &g, std::move(pipeline_config), thread_grp_sizes);
     }
 
     void build_descriptors()
@@ -319,19 +259,7 @@ void Shader_postprocess::compute(bool do_full_postprocess, void* render_view_par
                        &push_consts);
 
     // Run.
-    // @TODO: move this into a real function.
-    static auto const k_cmd_dispatch_fn =
-        [](VkCommandBuffer cmd, VkExtent3D dispatch_thread_sizes, VkExtent3D thread_group_sizes) {
-            vkCmdDispatch(cmd,
-                          (dispatch_thread_sizes.width + thread_group_sizes.width - 1) /
-                              thread_group_sizes.width,
-                          (dispatch_thread_sizes.height + thread_group_sizes.height - 1) /
-                              thread_group_sizes.height,
-                          (dispatch_thread_sizes.depth + thread_group_sizes.depth - 1) /
-                              thread_group_sizes.depth);
-        };
-
-    k_cmd_dispatch_fn(cmd, render_view.color_image->get_extent(), p.thread_grp_sizes);
+    cmd_compute_dispatch(cmd, render_view.color_image->get_extent(), p.thread_grp_sizes);
 }
 
 void Shader_postprocess::wait_until_completion()

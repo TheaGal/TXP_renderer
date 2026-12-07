@@ -68,6 +68,29 @@ std::pair<VkPipelineLayout, VkPipeline> build_gfx_pipeline(char const* shader_na
                                                            Material_organizer* material_organizer,
                                                            Gfx_pipeline_config&& config);
 
+/// All info needed to make a compute pipeline.
+struct Compute_pipeline_config
+{
+    VkPushConstantRange push_constant_range;
+    std::vector<VkDescriptorSetLayout> desc_layouts;
+};
+
+/// Creates pipeline config for compute.
+Compute_pipeline_config make_compute_pipeline_config(
+    uint32_t const push_consts_size,
+    std::vector<VkDescriptorSetLayout>&& desc_layouts);
+
+/// Builds a compute pipeline.
+std::pair<VkPipelineLayout, VkPipeline> build_compute_pipeline(char const* shader_name,
+                                                               void* graphics,
+                                                               Compute_pipeline_config&& config,
+                                                               VkExtent3D& out_thread_group_sizes);
+
+/// Simple wrapper for dispatch compute shader.
+void cmd_compute_dispatch(VkCommandBuffer cmd,
+                          VkExtent3D dispatch_thread_sizes,
+                          VkExtent3D thread_group_sizes);
+
 /// Tears down all built pipelines.
 void destroy_built_pipelines(VkDevice device);
 

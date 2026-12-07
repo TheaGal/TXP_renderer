@@ -190,8 +190,9 @@ std::pair<VkPipelineLayout, VkPipeline> Shader::build_gfx_pipeline(
         .pNext = nullptr,
         .setLayoutCount = static_cast<uint32_t>(config.desc_layouts.size()),
         .pSetLayouts = config.desc_layouts.data(),
-        .pushConstantRangeCount = 1,
-        .pPushConstantRanges = &config.push_constant_range,
+        .pushConstantRangeCount = (config.push_constant_range.size > 0 ? 1u : 0u),
+        .pPushConstantRanges =
+            (config.push_constant_range.size > 0 ? &config.push_constant_range : nullptr),
     };
 
     err = vkCreatePipelineLayout(g.gfx.device, &pipeline_layout_info, nullptr, &pipeline_layout);
@@ -287,6 +288,109 @@ std::pair<VkPipelineLayout, VkPipeline> Shader::build_gfx_pipeline(
     s_built_pipelines.emplace_back(pipeline);
 
     return { pipeline_layout, pipeline };
+}
+
+Shader::Compute_pipeline_config Shader::make_compute_pipeline_config(
+    uint32_t const push_consts_size,
+    std::vector<VkDescriptorSetLayout>&& desc_layouts)
+{
+    Compute_pipeline_config config;
+
+    config.push_constant_range = { .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
+                                   .size = push_consts_size };
+    config.desc_layouts = desc_layouts;
+
+    return config;
+}
+
+std::pair<VkPipelineLayout, VkPipeline> Shader::build_compute_pipeline(
+    char const* shader_name,
+    void* graphics,
+    Compute_pipeline_config&& config,
+    VkExtent3D& out_thread_group_sizes)
+{
+    auto& g{ *static_cast<TXP::Graphics::Impl*>(graphics) };
+
+    VkPipelineLayout pipeline_layout;
+    VkPipeline pipeline;
+
+    std::string compute_entry_point_name;
+
+    Shader_Support::fetch_compute_shader_info(shader_name,
+                                              compute_entry_point_name,
+                                              out_thread_group_sizes.width,
+                                              out_thread_group_sizes.height,
+                                              out_thread_group_sizes.depth);
+
+    VkResult err;
+
+    // Create pipeline layout.
+    VkPipelineLayoutCreateInfo pipeline_layout_info{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+        .pNext = nullptr,
+        .setLayoutCount = static_cast<uint32_t>(config.desc_layouts.size()),
+        .pSetLayouts = config.desc_layouts.data(),
+        .pushConstantRangeCount = (config.push_constant_range.size > 0 ? 1u : 0u),
+        .pPushConstantRanges =
+            (config.push_constant_range.size > 0 ? &config.push_constant_range : nullptr),
+    };
+
+    err = vkCreatePipelineLayout(g.gfx.device, &pipeline_layout_info, nullptr, &pipeline_layout);
+    if (err)
+        throw std::runtime_error("Failed to create pipeline layout.");
+
+    // Create pipeline.
+    VkShaderModule shader_module{ g.load_shader_module(
+        Shader_Creation::get_shader_module_path(shader_name)) };
+
+    VkPipelineShaderStageCreateInfo stage_info{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+        .pNext = nullptr,
+        .stage = VK_SHADER_STAGE_COMPUTE_BIT,
+        .module = shader_module,
+        .pName = compute_entry_point_name.c_str(),
+        // .pSpecializationInfo = nullptr,  // @RESEARCH: research this if you want!
+    };
+
+    VkComputePipelineCreateInfo compute_pipeline_info{
+        .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
+        .pNext = nullptr,
+        .stage = stage_info,
+        .layout = pipeline_layout,
+    };
+
+    err = vkCreateComputePipelines(g.gfx.device,
+                                   VK_NULL_HANDLE,
+                                   1,
+                                   &compute_pipeline_info,
+                                   nullptr,
+                                   &pipeline);
+    if (err)
+        throw std::runtime_error("Failed to create compute pipeline.");
+
+    // Cleanup.
+    vkDestroyShaderModule(g.gfx.device, shader_module, nullptr);
+
+    s_built_pipeline_layouts.emplace_back(pipeline_layout);
+    s_built_pipelines.emplace_back(pipeline);
+
+    return { pipeline_layout, pipeline };
+}
+
+void Shader::cmd_compute_dispatch(VkCommandBuffer cmd,
+                                  VkExtent3D dispatch_thread_sizes,
+                                  VkExtent3D thread_group_sizes)
+{
+    vkCmdDispatch(cmd,
+                  std::max(1u,
+                           (dispatch_thread_sizes.width + thread_group_sizes.width - 1) /
+                               thread_group_sizes.width),
+                  std::max(1u,
+                           (dispatch_thread_sizes.height + thread_group_sizes.height - 1) /
+                               thread_group_sizes.height),
+                  std::max(1u,
+                           (dispatch_thread_sizes.depth + thread_group_sizes.depth - 1) /
+                               thread_group_sizes.depth));
 }
 
 void Shader::destroy_built_pipelines(VkDevice device)
