@@ -287,6 +287,8 @@ set(MAIN_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/renderer/gfx_vulkan_impl.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/renderer/renderer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/renderer/types.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/graphics_pipeline_config.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/graphics_pipeline_config.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/shader_atmospheric_scattering.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/shader_atmospheric_scattering_vulkan.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/shader_basic_diffuse.h

@@ -12,6 +12,7 @@
 #include "renderer/gfx_vulkan/vk_image.h"
 #include "renderer/gfx_vulkan/vk_structs.h"
 #include "renderer/gfx_vulkan_impl.h"
+#include "shader/graphics_pipeline_config.h"
 #include "shader/shader_support.h"
 #include "shader_creation/shader_creation.h"
 #include "vulkan/vulkan_core.h"
@@ -24,6 +25,7 @@
 #include <memory>
 #include <stdexcept>
 #include <tracy/Tracy.hpp>
+#include <tuple>
 #include <unordered_map>
 
 
@@ -79,6 +81,27 @@ struct Shader_pbr::Impl
         , device(g.gfx.device)
         , allocator(g.gfx.allocator)
     {
+        auto pipeline_config =
+            make_gfx_pipeline_config(sizeof(Shader_pbr_push_constants),
+                                     {
+                                         g.shadow_atlas_texture_descriptor_layout,
+                                         g.all_textures_descriptor_layout,
+                                     },
+                                     default_vertex_input(),
+                                     g.render_views[0].color_image->get_format(),
+                                     g.render_views[0].depth_image->get_format(),
+                                     {});
+
+        std::tie(shader_pipeline.pipeline_layout, shader_pipeline.pipeline) =
+            build_gfx_pipeline(k_name, &g, material_organizer, std::move(pipeline_config));
+
+
+
+
+
+
+
+#if 0  // @TODO: delete me!!
         material_organizer.emplace_shader(k_name);
 
         Shader_Support::fetch_graphics_shader_info(k_name,
@@ -242,6 +265,7 @@ struct Shader_pbr::Impl
 
         // Cleanup.
         vkDestroyShaderModule(device, shader_module, nullptr);
+#endif // 0
     }
 
     ~Impl()

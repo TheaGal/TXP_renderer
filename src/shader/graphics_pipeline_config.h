@@ -64,6 +64,7 @@ Gfx_pipeline_config make_gfx_pipeline_config(
 
 /// Builds a graphics pipeline.
 std::pair<VkPipelineLayout, VkPipeline> build_gfx_pipeline(char const* shader_name,
+                                                           void* graphics,
                                                            Material_organizer& material_organizer,
                                                            Gfx_pipeline_config&& config);
 
