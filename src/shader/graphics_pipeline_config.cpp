@@ -48,7 +48,25 @@ Shader::Vertex_input const& Shader::default_vertex_input()
 
 Shader::Vertex_input const& Shader::sprite_vertex_input()
 {
-    assert(false);
+    static Vertex_input const k_input{
+        .vertex_binding = {
+            .binding = 0,
+            .stride = sizeof(Sprite_vertex),
+            .inputRate = VK_VERTEX_INPUT_RATE_VERTEX,
+        },
+        .vertex_attributes = {
+            { .location = 0,
+              .binding = 0,
+              .format = VK_FORMAT_R32G32B32_SFLOAT,
+              .offset = offsetof(Sprite_vertex, position) },
+            { .location = 1,
+              .binding = 0,
+              .format = VK_FORMAT_R32G32_SFLOAT,
+              .offset = offsetof(Sprite_vertex, uv) },
+        },
+    };
+
+    return k_input;
 }
 
 Shader::Vertex_input const& Shader::debug_line_vertex_input()
@@ -122,7 +140,7 @@ Shader::Gfx_pipeline_config Shader::make_gfx_pipeline_config(
 std::pair<VkPipelineLayout, VkPipeline> Shader::build_gfx_pipeline(
     char const* shader_name,
     void* graphics,
-    Material_organizer& material_organizer,
+    Material_organizer* material_organizer,
     Gfx_pipeline_config&& config)
 {
     auto& g{ *static_cast<TXP::Graphics::Impl*>(graphics) };
@@ -130,7 +148,8 @@ std::pair<VkPipelineLayout, VkPipeline> Shader::build_gfx_pipeline(
     VkPipelineLayout pipeline_layout;
     VkPipeline pipeline;
 
-    material_organizer.emplace_shader(shader_name);
+    if (material_organizer != nullptr)
+        material_organizer->emplace_shader(shader_name);
 
     std::string vertex_entry_point_name;
     std::string fragment_entry_point_name;

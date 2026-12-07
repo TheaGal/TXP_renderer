@@ -77,6 +77,7 @@ struct Shader_pbr::Impl
         , device(g.gfx.device)
         , allocator(g.gfx.allocator)
     {
+        // Create pipeline.
         auto pipeline_config =
             make_gfx_pipeline_config(sizeof(Shader_pbr_push_constants),
                                      {
@@ -89,7 +90,7 @@ struct Shader_pbr::Impl
                                      {});
 
         std::tie(shader_pipeline.pipeline_layout, shader_pipeline.pipeline) =
-            build_gfx_pipeline(k_name, &g, material_organizer, std::move(pipeline_config));
+            build_gfx_pipeline(k_name, &g, &material_organizer, std::move(pipeline_config));
     }
 
     ~Impl()

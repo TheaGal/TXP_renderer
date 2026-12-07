@@ -11,6 +11,7 @@
 #include "renderer/gfx_vulkan/vk_buffer.h"
 #include "renderer/gfx_vulkan/vk_image.h"
 #include "renderer/gfx_vulkan_impl.h"
+#include "shader/graphics_pipeline_config.h"
 #include "shader/shader_support.h"
 #include "shader_creation/shader_creation.h"
 #include "txp_renderer/ui/ui_state.h"
@@ -143,13 +144,6 @@ struct Shader_sprite_push_constants  // @TODO: move this to gfx_vulkan_impl!!!  
     float_t render_canvas_height;
 };
 
-/// Vertex for sprites.
-struct Sprite_vertex
-{
-    vec3 position;
-    vec2 uv;
-};
-
 /// Structure to organize mesh to upload.
 struct Sprite_mesh_to_upload
 {
@@ -175,6 +169,35 @@ struct Shader_sprite::Impl
         , device(g.gfx.device)
         , allocator(g.gfx.allocator)
     {
+        // Create pipeline.
+        auto pipeline_config = make_gfx_pipeline_config(sizeof(Shader_sprite_push_constants),
+                                                        {
+                                                            g.all_textures_descriptor_layout,
+                                                        },
+                                                        sprite_vertex_input(),
+                                                        g.ui_image->get_format(),
+                                                        VK_FORMAT_UNDEFINED,
+                                                        {
+                                                            .enable_blending = true,
+                                                            .disable_depth_test = true,
+                                                            .disable_depth_write = true,
+                                                        });
+
+        std::tie(shader_pipeline.pipeline_layout, shader_pipeline.pipeline) =
+            build_gfx_pipeline(k_name, &g, nullptr, std::move(pipeline_config));
+
+
+
+
+
+
+
+
+
+
+
+
+#if 0
         Shader_Support::fetch_graphics_shader_info(k_name,
                                                    vertex_entry_point_name,
                                                    fragment_entry_point_name);
@@ -329,6 +352,13 @@ struct Shader_sprite::Impl
 
         // Cleanup.
         vkDestroyShaderModule(device, shader_module, nullptr);
+#endif // 0
+
+
+
+
+
+
 
         ////////////////////////////////////////////////////////////////////////////////////////////
         // Create unit square mesh.
