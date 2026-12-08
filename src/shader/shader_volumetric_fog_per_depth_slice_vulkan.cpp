@@ -246,14 +246,6 @@ void Shader_volumetric_fog_per_depth_slice::compute(Camera_internal const& camer
     push_consts.sun_radius = 0.15;  // @HARDCODE
     glm_vec3_copy(p.cur_sun_direction, push_consts.sun_direction);
 
-    // Sanity check.
-    if (!glm_eq(cam_position[0], push_consts.cam_position[0]) ||
-        !glm_eq(cam_position[1], push_consts.cam_position[1]) ||
-        !glm_eq(cam_position[2], push_consts.cam_position[2]))
-    {
-        throw std::runtime_error("you need to figure out the rvec3->vec3 conversion for the cam position here!!");
-    }
-
     vkCmdPushConstants(cmd,
                        p.shader_pipeline.pipeline_layout,
                        VK_SHADER_STAGE_COMPUTE_BIT,
@@ -262,7 +254,7 @@ void Shader_volumetric_fog_per_depth_slice::compute(Camera_internal const& camer
                        &push_consts);
 
     // Run.
-    auto compute_extent{ p.g.atmospheric_scattering_lut_image->get_extent() };
+    auto compute_extent{ p.g.volumetric_fog_per_depth_slice_image->get_extent() };
 
     uint32_t const lut_depth_slices{ compute_extent.depth };
     compute_extent.depth = 1;  // only evaluate one depth slice at a time
