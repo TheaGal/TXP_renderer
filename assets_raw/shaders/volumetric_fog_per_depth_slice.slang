@@ -71,12 +71,16 @@ float calc_depth_at_screen_pos(uint3 thread_idx)
 
 float2 convert_ray_dir_to_lut_uv(const float3 ray_dir)
 {
-    
+
 }
 
-float4 sample_atmos_scat_lut_at_depth(const float2 uv, const float depth, const float lut_max_depth)
+float4 sample_atmos_scat_lut_at_depth(const float2 uv,
+                                      const float depth,
+                                      const float step_distance,
+                                      const float lut_max_depth,
+                                      const uint32_t3 lut_image_dimensions)
 {
-
+    // @NOTE: RGB is color, A is density which affects transmission.
 }
 
 // struct Voxel_grid_info
@@ -158,7 +162,7 @@ float4 sample_atmos_scat_lut_at_depth(const float2 uv, const float depth, const 
 // }
 
 
-static const uint k_debug_render = 2;
+static const uint k_debug_render = 1;  // @DEBUG
 
 
 [shader("compute")]
@@ -192,6 +196,7 @@ void compute_main(uniform float4x4 inv_cam_projview,
         // float raymarch_dist;
         uint32_t raymarch_num_steps;
         float raymarch_pos_z;
+        float3 raymarch_dir;
         float raymarch_step_dist;
         {
             // 1 for reverse depth
@@ -222,6 +227,7 @@ void compute_main(uniform float4x4 inv_cam_projview,
             if (raymarch_num_steps > 0)
             {
                 raymarch_pos_z = raymarch_start_dist;
+                raymarch_dir = normalize(raymarch_end_pos - raymarch_start_pos);
                 raymarch_step_dist = (raymarch_end_dist - raymarch_start_dist) / raymarch_num_steps;
             }
 
@@ -306,34 +312,59 @@ void compute_main(uniform float4x4 inv_cam_projview,
         //     iters++;
         // }
 
+        // Do raymarch, collecting color and density.
+        const float2 lut_uv = convert_ray_dir_to_lut_uv(raymarch_dir);
+
+        uint lut_image_w, lut_image_h, lut_image_d;
+        atmos_scat_lut_image.GetDimensions(lut_image_w, lut_image_h, lut_image_d);
+
+        float4 color_rgb_density_a = float4(0);
+
+        [loop]
+        for (uint32_t i = 0; i < raymarch_num_steps; i++)
+        {
+            color_rgb_density_a +=
+                sample_atmos_scat_lut_at_depth(lut_uv,
+                                               raymarch_pos_z,
+                                               raymarch_step_dist,
+                                               cam_z_far,
+                                               uint32_t3(lut_image_w, lut_image_h, lut_image_d));
+            raymarch_pos_z += raymarch_step_dist;
+        }
+
         if (k_debug_render == 0)
         {
             // Normal render.
-            dest_image.Store(thread_idx.xy, float4(1, 0, 1, 1));  // @TODO: just put out error color.
+            dest_image.Store(thread_idx.xyz, color_rgb_density_a);
         }
         else if (k_debug_render == 1)
         {
-            // @DEBUG: just write a debug value of the collided voxel.
-            dest_image.Store(thread_idx.xy,
-                            float4((float)voxel_coord.x / (float)voxel_grid_info.grid_dimensions.x,
-                                   (float)voxel_coord.y / (float)voxel_grid_info.grid_dimensions.y,
-                                   (float)voxel_coord.z / (float)voxel_grid_info.grid_dimensions.z,
-                                   voxel_value == 0 ? 0 : 1));
+            // Error color.
+            dest_image.Store(thread_idx.xyz, float4(1, 0, 1, 1));
         }
-        else if (k_debug_render == 2)
-        {
-            // @DEBUG: show transmittance as fluffy green ball.
-            // dest_image.Store(thread_idx.xy,
-            //                 float4(float3(raymarch_dist / 3000.0),
-            //                        1));
-            // dest_image.Store(thread_idx.xy,
-            //                 float4(float3(iters / 1000.0),
-            //                        1));
-            dest_image.Store(thread_idx.xy,
-                            float4(0.5,
-                                   0.75,
-                                   0.25,
-                                   1.0 - transmittance));
-        }
+        // else if (k_debug_render == 1)
+        // {
+        //     // @DEBUG: just write a debug value of the collided voxel.
+        //     dest_image.Store(thread_idx.xy,
+        //                     float4((float)voxel_coord.x / (float)voxel_grid_info.grid_dimensions.x,
+        //                            (float)voxel_coord.y / (float)voxel_grid_info.grid_dimensions.y,
+        //                            (float)voxel_coord.z / (float)voxel_grid_info.grid_dimensions.z,
+        //                            voxel_value == 0 ? 0 : 1));
+        // }
+        // else if (k_debug_render == 2)
+        // {
+        //     // @DEBUG: show transmittance as fluffy green ball.
+        //     // dest_image.Store(thread_idx.xy,
+        //     //                 float4(float3(raymarch_dist / 3000.0),
+        //     //                        1));
+        //     // dest_image.Store(thread_idx.xy,
+        //     //                 float4(float3(iters / 1000.0),
+        //     //                        1));
+        //     dest_image.Store(thread_idx.xy,
+        //                     float4(0.5,
+        //                            0.75,
+        //                            0.25,
+        //                            1.0 - transmittance));
+        // }
     }
 }
