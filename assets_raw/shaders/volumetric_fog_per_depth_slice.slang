@@ -69,9 +69,24 @@ float calc_depth_at_screen_pos(uint3 thread_idx)
 //     return t_minmax;
 // }
 
-float2 convert_ray_dir_to_lut_uv(const float3 ray_dir)
+float inverse_lerp(float min_val, float max_val, float lerp_result_val)
 {
+    float lerp_t = (lerp_result_val - min_val) / (max_val - min_val);
+    return saturate(lerp_t);
+}
 
+float2 convert_ray_dir_to_lut_uv(const float3 ray_dir)  // @NOTE: `ray_dir` is normalized
+{
+    const float2 euler_angle_x_cossin = float2(length(float2(ray_dir.x, ray_dir.z)), ray_dir.y);
+    const float euler_angle_x = atan2(euler_angle_x_cossin.y, euler_angle_x_cossin.x);
+
+    float euler_angle_y = atan2(ray_dir.z, ray_dir.x);
+    if (euler_angle_y < radians(0))
+        euler_angle_y += radians(360);
+
+    // Convert euler angles to uv coords.
+    return float2(inverse_lerp(radians(-90), radians(90), euler_angle_x),
+                  inverse_lerp(radians(0), radians(360), euler_angle_y));
 }
 
 float4 sample_atmos_scat_lut_at_depth(const float2 uv,
