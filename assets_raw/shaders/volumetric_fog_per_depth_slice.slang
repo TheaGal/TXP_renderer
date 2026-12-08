@@ -67,6 +67,7 @@ float4 sample_atmos_scat_lut_at_depth(const float2 uv,
                                       const uint32_t3 lut_image_dimensions)
 {
     // @NOTE: RGB is color, A is density which affects transmission.
+    return float4(1, 0, 1, 1);
 }
 
 
