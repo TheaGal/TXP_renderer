@@ -177,7 +177,7 @@
                     }
                 }
             ],
-            "threadGroupSize": [16, 16, 16],
+            "threadGroupSize": [16, 16, 1],
             "bindings": [
                 {
                     "name": "Uniforms",

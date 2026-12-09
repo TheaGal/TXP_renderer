@@ -19,7 +19,6 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
-#include <stdexcept>
 #include <tracy/Tracy.hpp>
 #include <tracy/TracyVulkan.hpp>
 #include <vector>
@@ -33,15 +32,9 @@ namespace Shader
 /// Struct for push constants.
 struct Shader_volumetric_fog_per_depth_slice_push_constants
 {
+    mat4 inv_cam_projview;
     vec3 cam_position;
     float_t cam_z_far;
-
-    uint32_t lut_depth_slice_idx;
-    float_t atmosphere_height;
-    float_t atmosphere_color_strength;
-    float_t sun_radius;
-
-    vec3 sun_direction;
 };
 
 
@@ -238,13 +231,15 @@ void Shader_volumetric_fog_per_depth_slice::compute(Camera_internal const& camer
     camera.get_main_cam_znear_zfar(cam_znear_zfar);
 
     Shader_volumetric_fog_per_depth_slice_push_constants push_consts;
+
+    glm_mat4_mul(
+        const_cast<vec4*>(camera.get_calcd_cam_matrices()[render_view.render_view_idx].projection),
+        const_cast<vec4*>(camera.get_calcd_cam_matrices()[render_view.render_view_idx].view),
+        push_consts.inv_cam_projview);
+    glm_mat4_inv(push_consts.inv_cam_projview, push_consts.inv_cam_projview);
+
     btglm_rvec3_to_vec3(cam_position, push_consts.cam_position);
     push_consts.cam_z_far = cam_znear_zfar[1];
-    push_consts.lut_depth_slice_idx = p.cur_lut_depth_slice_idx;
-    push_consts.atmosphere_height = 10'400;  // @HARDCODE
-    push_consts.atmosphere_color_strength = 100;  // @HARDCODE
-    push_consts.sun_radius = 0.15;  // @HARDCODE
-    glm_vec3_copy(p.cur_sun_direction, push_consts.sun_direction);
 
     vkCmdPushConstants(cmd,
                        p.shader_pipeline.pipeline_layout,

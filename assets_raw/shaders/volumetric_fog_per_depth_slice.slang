@@ -67,7 +67,9 @@ float4 sample_atmos_scat_lut_at_depth(const float2 uv,
                                       const uint32_t3 lut_image_dimensions)
 {
     // @NOTE: RGB is color, A is density which affects transmission.
-    return float4(1, 0, 1, 1);
+
+    // @todo: multiply .a by the distance traveled so that it reflects the distance since each deppth slice is nonlinear.
+    return float4(1, 0, 1, step_distance);
 }
 
 
@@ -75,7 +77,7 @@ static const uint k_debug_render = 1;  // @DEBUG
 
 
 [shader("compute")]
-[numthreads(16, 16, 16)]
+[numthreads(16, 16, 1)]
 void compute_main(uniform float4x4 inv_cam_projview,
                   uniform float3 cam_position,
                   uniform float cam_z_far,  // @NOTE: this is how far out the LUT goes
@@ -97,6 +99,8 @@ void compute_main(uniform float4x4 inv_cam_projview,
         float raymarch_step_dist;
         {
             // 1 for reverse depth
+            // @NOTE: this is not meant to be linear; it's meant to follow a logarithmic Z slicing
+            //        since it gets put thru the inverse camera projview.  -Thea 2026/12/08
             float start_depth = lerp(1.0, 0.0, (float)thread_idx.z / (float)dest_image_d);
             float end_depth = lerp(1.0, 0.0, (float)(thread_idx.z + 1) / (float)dest_image_d);
 

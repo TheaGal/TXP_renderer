@@ -979,7 +979,7 @@ void Renderer::render_one_frame(float_t delta_time, UI_state* ui_state)
         GPU_BEGIN_PROFILE_COMPUTE(k_postprocess_region_names[render_view_idx]);
 
         bool const do_full_postprocess{ is_main_cam_matrix };
-        m.shad_postprocess->compute(do_full_postprocess, render_view);
+        m.shad_postprocess->compute(do_full_postprocess, m.camera, render_view);
 
         GPU_END_PROFILE_COMPUTE(k_postprocess_region_names[render_view_idx]);
 

@@ -182,7 +182,7 @@ float3 atmosphere(float3 r, float3 r0, float2 sample_range, float2 isectPlanet, 
 
 
 [shader("compute")]
-[numthreads(32, 32, 1)]
+[numthreads(16, 16, 1)]
 void compute_main(uniform float3 cam_position,  // @TODO: take this out? just having fixed cam position could be good (if no space levels)  @REPLY: just make these static depending on the area (so hardcoded cam position)... or ig you could try it with the unfixed cam position
                   uniform float cam_z_far,
                   uniform uint32_t lut_depth_slice_idx,

@@ -9,6 +9,7 @@
 #include "vulkan/vulkan_core.h"
 
 #include <cstdint>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -321,6 +322,13 @@ std::pair<VkPipelineLayout, VkPipeline> Shader::build_compute_pipeline(
                                               out_thread_group_sizes.width,
                                               out_thread_group_sizes.height,
                                               out_thread_group_sizes.depth);
+
+    if (out_thread_group_sizes.width * out_thread_group_sizes.height *
+            out_thread_group_sizes.depth >
+        256)
+        throw std::runtime_error(
+            "Thread group sizes exceeds the min required amount for Vulkan 1.3 "
+            "(maxComputeWorkGroupInvocations = 256)");
 
     VkResult err;
 

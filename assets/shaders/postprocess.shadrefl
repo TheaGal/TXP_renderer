@@ -32,11 +32,10 @@
                                 "baseShape": "texture2D",
                                 "resultType": {
                                     "kind": "scalar",
-                                    "scalarType": "float16"
+                                    "scalarType": "float32"
                                 }
                             },
-                            "binding": {"kind": "descriptorTableSlot", "index": 1},
-                            "format": "r16f"
+                            "binding": {"kind": "descriptorTableSlot", "index": 1}
                         },
                         {
                             "name": "clouds_image",
@@ -138,11 +137,10 @@
                                     "baseShape": "texture2D",
                                     "resultType": {
                                         "kind": "scalar",
-                                        "scalarType": "float16"
+                                        "scalarType": "float32"
                                     }
                                 },
-                                "binding": {"kind": "descriptorTableSlot", "index": 1},
-                                "format": "r16f"
+                                "binding": {"kind": "descriptorTableSlot", "index": 1}
                             },
                             {
                                 "name": "clouds_image",
@@ -248,7 +246,7 @@
                     }
                 },
                 {
-                    "name": "pad0",
+                    "name": "cam_z_far",
                     "binding": {"kind": "uniform", "offset": 12, "size": 4, "elementStride": 0},
                     "type": {
                         "kind": "scalar",

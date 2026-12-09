@@ -4,6 +4,7 @@
 #include "shader_postprocess.h"
 // clang-format on
 
+#include "camera/camera_internal.h"
 #include "renderer/gfx_vulkan/vk_image.h"
 #include "renderer/gfx_vulkan_impl.h"
 #include "shader/graphics_pipeline_config.h"
@@ -26,6 +27,8 @@ struct Shader_postprocess_push_constants
     uint32_t do_full_postprocess;
     float_t exposure;
     float_t gamma;
+    float_t cam_z_far;
+    mat4 inv_cam_proj;
 };
 
 // struct Shader_postprocess::Impl
@@ -93,12 +96,14 @@ struct Shader_postprocess::Impl
         {
             // Create map entry.
             std::vector<Vk_Image::Image*> descriptor_set_images;
-            descriptor_set_images.reserve(render_view_idx == 0 ? 4 : 2);
+            descriptor_set_images.reserve(render_view_idx == 0 ? 6 : 3);
             descriptor_set_images.emplace_back(&render_view.color_image->get_image());
+            descriptor_set_images.emplace_back(&render_view.depth_image->get_image());
             descriptor_set_images.emplace_back(&render_view.destination_image->get_image());
             if (render_view_idx == 0)
             {
                 descriptor_set_images.emplace_back(&g.clouds_image->get_image());
+                descriptor_set_images.emplace_back(&g.volumetric_fog_propagated_image->get_image());
                 descriptor_set_images.emplace_back(&g.ui_image->get_image());
             }
 
@@ -208,7 +213,9 @@ void Shader_postprocess::signal_render_view_sizes_changed()
     m_pimpl->shader_pipeline.is_descriptor_set_valid = false;
 }
 
-void Shader_postprocess::compute(bool do_full_postprocess, void* render_view_param)
+void Shader_postprocess::compute(bool do_full_postprocess,
+                                 Camera_internal const& camera,
+                                 void* render_view_param)
 {
     ZoneScoped;
 
@@ -249,11 +256,19 @@ void Shader_postprocess::compute(bool do_full_postprocess, void* render_view_par
         1, &p.shader_pipeline.allocated_descriptor_sets[prv_data.descriptor_set_idx],
         0, nullptr);
 
+    vec2 cam_znear_zfar;
+    camera.get_main_cam_znear_zfar(cam_znear_zfar);
+
     Shader_postprocess_push_constants push_consts{
         .do_full_postprocess = do_full_postprocess,
         .exposure = 10.0f,
         .gamma = 2.2f,
+        .cam_z_far = cam_znear_zfar[1],
     };
+    glm_mat4_inv(
+        const_cast<vec4*>(camera.get_calcd_cam_matrices()[render_view.render_view_idx].projection),
+        push_consts.inv_cam_proj);
+
     vkCmdPushConstants(cmd,
                        p.shader_pipeline.pipeline_layout,
                        VK_SHADER_STAGE_COMPUTE_BIT,
