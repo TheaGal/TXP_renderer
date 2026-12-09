@@ -29,6 +29,7 @@
 #include "shader/shader_skinned_model.h"
 #include "shader/shader_sprite.h"
 #include "shader/shader_volumetric_fog_per_depth_slice.h"
+#include "shader/shader_volumetric_fog_propagation.h"
 #include "shader_creation/shader_creation.h"
 #include "txp_renderer/animator/skeletal_animator.h"
 #include "txp_renderer/light/light.h"
@@ -137,6 +138,7 @@ struct Renderer::Impl
     std::unique_ptr<Shader::Shader_debug_color_wireframe> shad_debug_color_wireframe;
     std::unique_ptr<Shader::Shader_clouds> shad_clouds;
     std::unique_ptr<Shader::Shader_volumetric_fog_per_depth_slice> shad_volumetric_fog_per_depth_slice;
+    std::unique_ptr<Shader::Shader_volumetric_fog_propagation> shad_volumetric_fog_propagation;
     std::unique_ptr<Shader::Shader_atmospheric_scattering> shad_atmospheric_scattering;
     std::unique_ptr<Shader::Shader_sprite> shad_sprite;
     std::unique_ptr<Shader::Shader_postprocess> shad_postprocess;
@@ -621,6 +623,8 @@ void Renderer::build()
     m.shad_clouds = std::make_unique<Shader::Shader_clouds>(g.get_impl());
     m.shad_volumetric_fog_per_depth_slice =
         std::make_unique<Shader::Shader_volumetric_fog_per_depth_slice>(g.get_impl());
+    m.shad_volumetric_fog_propagation =
+        std::make_unique<Shader::Shader_volumetric_fog_propagation>(g.get_impl());
     m.shad_atmospheric_scattering =
         std::make_unique<Shader::Shader_atmospheric_scattering>(g.get_impl());
     m.shad_sprite =
@@ -736,6 +740,7 @@ void Renderer::render_one_frame(float_t delta_time, UI_state* ui_state)
         m.ui_state.invalidate_draw_cache();
         m.shad_clouds->signal_render_view_sizes_changed();
         m.shad_volumetric_fog_per_depth_slice->signal_render_view_sizes_changed();
+        m.shad_volumetric_fog_propagation->signal_render_view_sizes_changed();
         m.shad_postprocess->signal_render_view_sizes_changed();
     }
 
@@ -939,10 +944,9 @@ void Renderer::render_one_frame(float_t delta_time, UI_state* ui_state)
             m.shad_volumetric_fog_per_depth_slice->compute(m.camera, render_view);
             GPU_END_PROFILE_COMPUTE("volumetric_fog_per_depth_slice");
 
-            // GPU_BEGIN_PROFILE_COMPUTE("volumetric_fog_propagation");
-            // m.shad_volumetric_fog_propagation->compute(m.camera, render_view);
-            // GPU_END_PROFILE_COMPUTE("volumetric_fog_propagation");
-            BT::date_deadline(2026, 12, 10);  // @TODO: do this!!
+            GPU_BEGIN_PROFILE_COMPUTE("volumetric_fog_propagation");
+            m.shad_volumetric_fog_propagation->compute(m.camera, render_view);
+            GPU_END_PROFILE_COMPUTE("volumetric_fog_propagation");
 
             GPU_BEGIN_PROFILE_COMPUTE("atmospheric_scattering");
             m.shad_atmospheric_scattering->compute(m.camera, render_view);

@@ -319,6 +319,8 @@ set(MAIN_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/shader_support.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/shader_volumetric_fog_per_depth_slice.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/shader_volumetric_fog_per_depth_slice_vulkan.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/shader_volumetric_fog_propagation.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/shader_volumetric_fog_propagation_vulkan.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/shader_creation/reflection_structs.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/shader_creation/shader_creation.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/shader_creation/shader_creation.h
