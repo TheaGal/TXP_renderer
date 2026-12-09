@@ -3,7 +3,9 @@
 cbuffer Uniforms
 {
     Texture2D<half4> color_image;
+    Texture2D<half> depth_image;
     Texture2D<half4> clouds_image;
+    Texture3D<half4> volum_fog_propagated_image;
     Texture2D<float4> ui_image;
     WTexture2D<float4> dest_image;
 }
@@ -55,12 +57,41 @@ half3 apply_vignette(const half3 in_color, const half2 screen_uv)
     return lerp(in_color, half3(0), dist_from_center * vignette_strength);
 }
 
+float calc_depth_at_screen_pos(uint3 thread_idx)
+{
+    // Get nearest z value in depth image.
+    // @TODO: if this is already precalc then this wouldn't be needed!
+    const int3 sample_pos = int3((float)thread_idx.x / 12.0, (float)thread_idx.y / 12.0, 0);  // since 1/12 of the size
+
+    float depth = -1;
+    depth = max(depth, depth_image.Load(sample_pos, int2(0, 0)));
+
+    return depth;
+}
+
+// @COPYPASTA: of `calc_raymarch_pos_at_depth()`
+float3 calc_viewspace_pos_at_depth(float4x4 inv_cam_proj,
+                                   float2 screen_pos,
+                                   float depth)
+{
+    float4 viewspace_pos;
+    {
+        viewspace_pos = float4(screen_pos, depth, 1);
+        viewspace_pos = mul(inv_cam_proj, viewspace_pos);
+        viewspace_pos /= viewspace_pos.w;
+    }
+
+    return viewspace_pos.xyz;
+}
+
 
 [shader("compute")]
 [numthreads(16, 16, 1)]
 void compute_main(uniform uint32_t do_full_postprocess,
                   uniform float exposure,
                   uniform float gamma,
+                  uniform float pad0,
+                  uniform float4x4 inv_cam_proj,
                   uint3 thread_idx : SV_DispatchThreadID,
                   uint3 local_thread_idx : SV_GroupThreadID)
 {
@@ -86,13 +117,42 @@ void compute_main(uniform uint32_t do_full_postprocess,
 
         // Incorporate UI.
         half4 clouds_color = half4(0);
+        half4 fog_color = half4(0);
         half4 ui_color = half4(0);
         if (bool(do_full_postprocess))
         {
             clouds_color = clouds_image.Load(thread_idx / 2);
+
+            {
+                const float depth = calc_depth_at_screen_pos(thread_idx);
+
+                const float2 screen_pos = float2(((float)thread_idx.x / (float)color_image_w) * 2 - 1,
+                                                 ((float)thread_idx.y / (float)color_image_h) * 2 - 1);
+                const float3 viewspace_pos = calc_viewspace_pos_at_depth(inv_cam_proj,
+                                                                         screen_pos,
+                                                                         depth);
+
+                uint32_t volum_fog_propagated_image_w,
+                         volum_fog_propagated_image_h,
+                         volum_fog_propagated_image_d;
+                volum_fog_propagated_image.GetDimensions(volum_fog_propagated_image_w,
+                                                         volum_fog_propagated_image_h,
+                                                         volum_fog_propagated_image_d);
+
+                float3 fog_uvw = float3((float)thread_idx.x / (float)color_image_w,
+                                        (float)thread_idx.y / (float)color_image_h,
+                                        viewspace_pos.z / (float)volum_fog_propagated_image_d);
+                fog_color = volum_fog_propagated_image.Load(
+                    int4(fog_uvw.x * volum_fog_propagated_image_w,
+                         fog_uvw.y * volum_fog_propagated_image_h,
+                         fog_uvw.z * volum_fog_propagated_image_d,
+                         0));
+            }
+
             ui_color = half4(ui_image.Load(thread_idx));
         }
         color = lerp(color, clouds_color.rgb, clouds_color.a);
+        color = lerp(color, fog_color.rgb, fog_color.a);
         color = lerp(color, ui_color.rgb, ui_color.a);
 
         // Spit it out!

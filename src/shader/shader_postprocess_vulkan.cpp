@@ -48,7 +48,9 @@ struct Shader_postprocess::Impl
                 { 0, { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE } },
                 { 1, { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE } },
                 { 2, { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE } },
-                { 3, { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE } },
+                { 3, { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE } },
+                { 4, { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE } },
+                { 5, { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE } },
             },
             VK_SHADER_STAGE_COMPUTE_BIT,
             0);
@@ -117,7 +119,9 @@ struct Shader_postprocess::Impl
 
             std::vector<std::pair<VkImageView, VkDescriptorType>> const image_views_w_desc_type{
                 { render_view.color_image->get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
+                { render_view.depth_image->get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
                 { g.clouds_image->get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
+                { g.volumetric_fog_propagated_image->get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
                 { g.ui_image->get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
                 { render_view.destination_image->get_image_view(),
                   VK_DESCRIPTOR_TYPE_STORAGE_IMAGE },
