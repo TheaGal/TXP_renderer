@@ -69,7 +69,7 @@ float4 sample_atmos_scat_lut_at_depth(const float2 uv,
     // @NOTE: RGB is color, A is density which affects transmission.
 
     // @todo: multiply .a by the distance traveled so that it reflects the distance since each deppth slice is nonlinear.
-    return float4(1, 0, 1, step_distance);
+    return float4(1, 0, 1, step_distance * 1000);  // @THEA: why isn't this working!?!??!?!?!
 
     // static const float3 debug_vals[4] = {
     //     float3(1, 0, 0),
@@ -80,8 +80,16 @@ float4 sample_atmos_scat_lut_at_depth(const float2 uv,
     // return float4(debug_vals[DEBUG_thread_idx_z % 4], 1);
 }
 
+float lut_sample_depth_to_eye_depth(const float lut_sample_depth, const float cam_z_far)
+{
+    // @NOTE: inverse of `depth_to_lut_sample_depth()`'s algorithm.
+    // @REF: https://www.desmos.com/calculator/g6zvnlwxox
+    return (pow(cam_z_far + 1, lut_sample_depth) - 1);
+    // return (pow(cam_z_far + 1, lut_sample_depth / cam_z_far) - 1);
+}
 
-static const uint k_debug_render = 1;  // @DEBUG
+
+static const uint k_debug_render = 0;  // @DEBUG
 
 
 [shader("compute")]
@@ -109,35 +117,67 @@ void compute_main(uniform float4x4 inv_cam_projview,
             // 1 for reverse depth
             // @NOTE: this is not meant to be linear; it's meant to follow a logarithmic Z slicing
             //        since it gets put thru the inverse camera projview.  -Thea 2026/12/08
-            float start_depth = lerp(1.0, 0.0, (float)thread_idx.z / (float)dest_image_d);
-            float end_depth = lerp(1.0, 0.0, (float)(thread_idx.z + 1) / (float)dest_image_d);
+            // float start_depth = lerp(1.0, 0.0, (float)thread_idx.z / (float)dest_image_d);
+            // float end_depth = lerp(1.0, 0.0, (float)(thread_idx.z + 1) / (float)dest_image_d);
 
-            const float depth = calc_depth_at_screen_pos(thread_idx);
+            // const float depth = calc_depth_at_screen_pos(thread_idx);
 
-            start_depth = max(start_depth, depth);  // get closer-to-camera depth val
-            end_depth = max(end_depth, depth);
+            // const float3 raymarch_start_pos = calc_raymarch_pos_at_depth(inv_cam_projview,
+            //                                                              screen_pos,
+            //                                                              start_depth);
+            // const float3 raymarch_end_pos = calc_raymarch_pos_at_depth(inv_cam_projview,
+            //                                                            screen_pos,
+            //                                                            end_depth);
+            // const float3 raymarch_depth_pos = calc_raymarch_pos_at_depth(inv_cam_projview,
+            //                                                              screen_pos,
+            //                                                              depth);
 
             const float3 raymarch_start_pos = calc_raymarch_pos_at_depth(inv_cam_projview,
                                                                          screen_pos,
-                                                                         start_depth);
-            const float3 raymarch_end_pos = calc_raymarch_pos_at_depth(inv_cam_projview,
-                                                                       screen_pos,
-                                                                       end_depth);
+                                                                         1.0);  // 1 for reverse depth
 
-            const float raymarch_start_dist = distance(cam_position, raymarch_start_pos);
-            const float raymarch_end_dist = distance(cam_position, raymarch_end_pos);
+            const float depth = calc_depth_at_screen_pos(thread_idx);
+            const float3 raymarch_depth_pos = calc_raymarch_pos_at_depth(inv_cam_projview,
+                                                                         screen_pos,
+                                                                         depth);
+
+            const float full_raymarch_dist = distance(raymarch_start_pos, raymarch_depth_pos);
+
+            // Convert depth slice to eye depth.
+            float start_eye_depth =
+                lut_sample_depth_to_eye_depth((float)thread_idx.z / (float)dest_image_d, cam_z_far);
+            float end_eye_depth =
+                lut_sample_depth_to_eye_depth((float)(thread_idx.z + 1) / (float)dest_image_d,
+                                              cam_z_far);
+
+            // Make sure eye depth doesn't exceed full raymarch distance.
+            start_eye_depth = min(start_eye_depth, full_raymarch_dist);
+            end_eye_depth = min(end_eye_depth, full_raymarch_dist);
+
+
+
+
+            // start_depth = max(start_depth, depth);  // get closer-to-camera depth val
+            // end_depth = max(end_depth, depth);
+
+            // const float raymarch_start_dist = distance(cam_position, raymarch_start_pos);
+            // const float raymarch_end_dist = distance(cam_position, raymarch_end_pos);
 
             // Prep this raymarch.
-            static const float k_step_distance = 1;  // @TODO: have this increase distance if started raymarch beyond a certain distance
-            raymarch_num_steps =
-                (uint32_t)ceil((raymarch_end_dist - 1e-3 - raymarch_start_dist) /
-                                   k_step_distance);
-            
-            if (raymarch_num_steps > 0)
+            // static const float k_step_distance = 1;  // @TODO: have this increase distance if started raymarch beyond a certain distance
+            // raymarch_num_steps =
+            //     (uint32_t)ceil((raymarch_end_dist - 1e-3 - raymarch_start_dist) /
+            //                        k_step_distance);
+
+            if (start_eye_depth + 1e-3 < end_eye_depth)
+            // if (raymarch_num_steps > 0)
             {
-                raymarch_pos_z = raymarch_start_dist;
-                raymarch_dir = normalize(raymarch_end_pos - raymarch_start_pos);
-                raymarch_step_dist = (raymarch_end_dist - raymarch_start_dist) / raymarch_num_steps;
+                raymarch_pos_z = start_eye_depth;
+                raymarch_dir = normalize(raymarch_depth_pos - raymarch_start_pos);
+                raymarch_step_dist = (end_eye_depth - start_eye_depth);
+                // raymarch_pos_z = raymarch_start_dist;
+                // raymarch_dir = normalize(raymarch_end_pos - raymarch_start_pos);
+                // raymarch_step_dist = (raymarch_end_dist - raymarch_start_dist) / raymarch_num_steps;
             }
         }
 
@@ -154,7 +194,6 @@ void compute_main(uniform float4x4 inv_cam_projview,
         {
             color_rgb_density_a +=
                 sample_atmos_scat_lut_at_depth(lut_uv,
-                                            //    thread_idx.z,
                                                raymarch_pos_z,
                                                raymarch_step_dist,
                                                cam_z_far,

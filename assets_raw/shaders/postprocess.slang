@@ -135,7 +135,7 @@ void compute_main(uniform uint32_t do_full_postprocess,
                 float3 fog_uvw = float3((float)thread_idx.x / (float)color_image_w,
                                         (float)thread_idx.y / (float)color_image_h,
                                         depth_to_lut_sample_depth(depth, inv_cam_proj, cam_z_far));
-                                        // 1.0 - depth);  // un-reverse depth
+
                 fog_color = volum_fog_propagated_image.Load(
                     int4(fog_uvw.x * volum_fog_propagated_image_w,
                          fog_uvw.y * volum_fog_propagated_image_h,
