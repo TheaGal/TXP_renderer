@@ -30,11 +30,21 @@ void compute_main(uint3 thread_idx : SV_DispatchThreadID,
         {
             const uint3 sample_pos = uint3(thread_idx.x, thread_idx.y, i);
 
-            accum_color_rgb_density_a += volum_fog_per_depth_slice_image.Load(int4(sample_pos, 0));
+            // accum_color_rgb_density_a += volum_fog_per_depth_slice_image.Load(int4(sample_pos, 0));
+
+
+            static const float3 debug_vals[4] = {
+                float3(1, 0, 0),
+                float3(0, 1, 0),
+                float3(0, 0, 1),
+                float3(1, 0, 1),
+            };
+            accum_color_rgb_density_a.rgb = debug_vals[i % 4];  // @DEBUG: just do a copy don't propagate
 
             dest_image.Store(sample_pos,
                              float4(accum_color_rgb_density_a.rgb,
-                                    density_to_transmittance(accum_color_rgb_density_a.a)));
+                                    0.25));  // @DEBUG: hardcode density
+                                    // density_to_transmittance(accum_color_rgb_density_a.a)));
         }
     }
 }

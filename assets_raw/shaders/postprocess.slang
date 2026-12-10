@@ -68,6 +68,19 @@ float calc_depth_at_screen_pos(uint3 thread_idx)
     return depth;
 }
 
+float depth_to_lut_sample_depth(const float depth,
+                                const float4x4 inv_cam_proj,
+                                const float cam_z_far)
+{
+    const float4 viewspace_pos = mul(inv_cam_proj, float4(0, 0, depth, 1));
+    float eye_depth = (-viewspace_pos.z / viewspace_pos.w);
+
+    const float k_multi = (cam_z_far / log(cam_z_far + 1));
+    eye_depth = log(eye_depth + 1) * k_multi;
+
+    return (eye_depth / cam_z_far);
+}
+
 
 [shader("compute")]
 [numthreads(16, 16, 1)]
@@ -121,7 +134,8 @@ void compute_main(uniform uint32_t do_full_postprocess,
 
                 float3 fog_uvw = float3((float)thread_idx.x / (float)color_image_w,
                                         (float)thread_idx.y / (float)color_image_h,
-                                        1.0 - depth);  // un-reverse depth
+                                        depth_to_lut_sample_depth(depth, inv_cam_proj, cam_z_far));
+                                        // 1.0 - depth);  // un-reverse depth
                 fog_color = volum_fog_propagated_image.Load(
                     int4(fog_uvw.x * volum_fog_propagated_image_w,
                          fog_uvw.y * volum_fog_propagated_image_h,

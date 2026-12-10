@@ -70,6 +70,14 @@ float4 sample_atmos_scat_lut_at_depth(const float2 uv,
 
     // @todo: multiply .a by the distance traveled so that it reflects the distance since each deppth slice is nonlinear.
     return float4(1, 0, 1, step_distance);
+
+    // static const float3 debug_vals[4] = {
+    //     float3(1, 0, 0),
+    //     float3(0, 1, 0),
+    //     float3(0, 0, 1),
+    //     float3(1, 0, 1),
+    // };
+    // return float4(debug_vals[DEBUG_thread_idx_z % 4], 1);
 }
 
 
@@ -146,6 +154,7 @@ void compute_main(uniform float4x4 inv_cam_projview,
         {
             color_rgb_density_a +=
                 sample_atmos_scat_lut_at_depth(lut_uv,
+                                            //    thread_idx.z,
                                                raymarch_pos_z,
                                                raymarch_step_dist,
                                                cam_z_far,
