@@ -13,6 +13,9 @@ float density_to_transmittance(const float density)
 }
 
 
+static const uint k_debug_render = 0;  // @DEBUG
+
+
 [shader("compute")]
 [numthreads(16, 16, 1)]
 void compute_main(uint3 thread_idx : SV_DispatchThreadID,
@@ -30,21 +33,27 @@ void compute_main(uint3 thread_idx : SV_DispatchThreadID,
         {
             const uint3 sample_pos = uint3(thread_idx.x, thread_idx.y, i);
 
-            // accum_color_rgb_density_a += volum_fog_per_depth_slice_image.Load(int4(sample_pos, 0));
-
-
-            static const float3 debug_vals[4] = {
-                float3(1, 0, 0),
-                float3(0, 1, 0),
-                float3(0, 0, 1),
-                float3(1, 0, 1),
-            };
-            accum_color_rgb_density_a.rgb = debug_vals[i % 4];  // @DEBUG: just do a copy don't propagate
+            if (k_debug_render == 0)
+            {
+                // Propagate fog value.
+                accum_color_rgb_density_a +=
+                    volum_fog_per_depth_slice_image.Load(int4(sample_pos, 0));
+            }
+            else if (k_debug_render == 1)
+            {
+                // @DEBUG: insert debug value into each slice.
+                static const float3 debug_vals[4] = {
+                    float3(1, 0, 0),
+                    float3(0, 1, 0),
+                    float3(0, 0, 1),
+                    float3(1, 0, 1),
+                };
+                accum_color_rgb_density_a = float4(debug_vals[i % 4], 0.693147);  // exp(-0.693147) == 0.5
+            }
 
             dest_image.Store(sample_pos,
                              float4(accum_color_rgb_density_a.rgb,
-                                    0.25));  // @DEBUG: hardcode density
-                                    // density_to_transmittance(accum_color_rgb_density_a.a)));
+                                    density_to_transmittance(accum_color_rgb_density_a.a)));
         }
     }
 }
