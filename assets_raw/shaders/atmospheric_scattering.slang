@@ -154,7 +154,7 @@ float4 atmosphere_define_depth(float3 r, float3 r0, float iStepSize, float3 pSun
 }
 
 
-float3 atmosphere(float3 r, float3 r0, float2 sample_range, float2 isectPlanet, float3 pSun, float iSun, float rPlanet, float rAtmos, float3 kRlh, float kMie, float shRlh, float shMie, float g)
+float4 atmosphere(float3 r, float3 r0, float2 sample_range, float2 isectPlanet, float3 pSun, float iSun, float rPlanet, float rAtmos, float3 kRlh, float kMie, float shRlh, float shMie, float g)
 {
     // Normalize the sun and view directions.
     r = normalize(r);
@@ -177,7 +177,7 @@ float3 atmosphere(float3 r, float3 r0, float2 sample_range, float2 isectPlanet, 
     // // @DEBUG --------------------
     // return float3(iStepSize);
     // // @DEBUG --------------------
-    return atmosphere_define_depth(r, r0, iStepSize, pSun, iSun, rPlanet, rAtmos, kRlh, kMie, shRlh, shMie, g).rgb;
+    return atmosphere_define_depth(r, r0, iStepSize, pSun, iSun, rPlanet, rAtmos, kRlh, kMie, shRlh, shMie, g);
 }
 
 
@@ -212,7 +212,7 @@ void compute_main(uniform float3 cam_position,  // @TODO: take this out? just ha
                                         cam_z_far;
         const float2 intersect_planet = rsi(r0, ray_world, r_planet);
 
-        float3 color = atmosphere(
+        float4 color = atmosphere(
             ray_world,                         // normalized ray direction
             r0,                                // ray origin
             sample_range,                      // ray sample range start/end
@@ -237,10 +237,6 @@ void compute_main(uniform float3 cam_position,  // @TODO: take this out? just ha
         // dest_image.Store(uint3(thread_idx.xy, lut_depth_slice_idx), float4(color, 1));
         // return;
 
-        // @NOTE: don't need tonemapping rn bc want the raw linear values
-        // @TODO: DELETE THIS!!!
-        // color = (1.0 - exp(-color));  // apply exposure
-
         // Render sun (use sun_alpha to change if sun appears or not).
         static const float sun_alpha = 0;  // 1;  // @HARDCODE
 
@@ -249,10 +245,10 @@ void compute_main(uniform float3 cam_position,  // @TODO: take this out? just ha
         {
             sun_dir_dist /= sun_radius;
             const float smoothRadius = smoothstep(0, 1, 0.1 / sun_dir_dist - 0.1);
-            color = lerp(color, SUN_BASE_COLOR * 4.0, smoothRadius * sun_alpha);
+            color.rgb = lerp(color.rgb, SUN_BASE_COLOR * 4.0, smoothRadius * sun_alpha);
         }
 
         dest_image.Store(uint3(thread_idx.xy, lut_depth_slice_idx),
-                         float4(color * atmosphere_color_strength, 1));
+                         float4(color.rgb * atmosphere_color_strength, color.a));
     }
 }
