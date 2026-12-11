@@ -69,7 +69,9 @@ float4 sample_atmos_scat_lut_at_depth(const float2 uv,
     // @NOTE: RGB is color, A is density which affects transmission.
 
     // @todo: multiply .a by the distance traveled so that it reflects the distance since each deppth slice is nonlinear.
-    return float4(1, 0, 1, step_distance * 1000);  // @THEA: why isn't this working!?!??!?!?!
+    // return float4(1, 0, 1, 1);  // @THEA: why isn't this working!?!??!?!?!
+    return float4(1, 0, 1, step_distance * 0.0001);  // @THEA: why isn't this working!?!??!?!?!
+    // return float4(1, 0, 1, step_distance * 100);  // @THEA: why isn't this working!?!??!?!?!
 
     // static const float3 debug_vals[4] = {
     //     float3(1, 0, 0),
@@ -164,6 +166,7 @@ void compute_main(uniform float4x4 inv_cam_projview,
             // const float raymarch_end_dist = distance(cam_position, raymarch_end_pos);
 
             // Prep this raymarch.
+            raymarch_num_steps = 0;
             // static const float k_step_distance = 1;  // @TODO: have this increase distance if started raymarch beyond a certain distance
             // raymarch_num_steps =
             //     (uint32_t)ceil((raymarch_end_dist - 1e-3 - raymarch_start_dist) /
@@ -172,9 +175,10 @@ void compute_main(uniform float4x4 inv_cam_projview,
             if (start_eye_depth + 1e-3 < end_eye_depth)
             // if (raymarch_num_steps > 0)
             {
+                raymarch_num_steps = 1;
                 raymarch_pos_z = start_eye_depth;
                 raymarch_dir = normalize(raymarch_depth_pos - raymarch_start_pos);
-                raymarch_step_dist = (end_eye_depth - start_eye_depth);
+                raymarch_step_dist = (end_eye_depth - start_eye_depth) / raymarch_num_steps;
                 // raymarch_pos_z = raymarch_start_dist;
                 // raymarch_dir = normalize(raymarch_end_pos - raymarch_start_pos);
                 // raymarch_step_dist = (raymarch_end_dist - raymarch_start_dist) / raymarch_num_steps;
@@ -207,6 +211,12 @@ void compute_main(uniform float4x4 inv_cam_projview,
             dest_image.Store(thread_idx.xyz, color_rgb_density_a);
         }
         else if (k_debug_render == 1)
+        {
+            // @DEBUG: different color if passed or failed depth check.
+            dest_image.Store(thread_idx.xyz, raymarch_num_steps > 0 ? float4(1, 0, 0, 1)
+                                                                    : float4(1, 0, 0, 1));
+        }
+        else if (k_debug_render == 2)
         {
             // Error color.
             dest_image.Store(thread_idx.xyz, float4(1, 0, 1, 1));

@@ -41,6 +41,12 @@ void compute_main(uint3 thread_idx : SV_DispatchThreadID,
             }
             else if (k_debug_render == 1)
             {
+                // @DEBUG: just copy each slice.
+                accum_color_rgb_density_a =
+                    volum_fog_per_depth_slice_image.Load(int4(sample_pos, 0));
+            }
+            else if (k_debug_render == 2)
+            {
                 // @DEBUG: insert debug value into each slice.
                 static const float3 debug_vals[4] = {
                     float3(1, 0, 0),

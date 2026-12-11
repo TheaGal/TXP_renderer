@@ -208,9 +208,7 @@ void Shader_volumetric_fog_propagation::compute(Camera_internal const& camera, v
 
     // Run.
     auto compute_extent{ p.g.volumetric_fog_per_depth_slice_image->get_extent() };
-
-    uint32_t const lut_depth_slices{ compute_extent.depth };
-    compute_extent.depth = 1;  // only evaluate one depth slice at a time
+    compute_extent.depth = 1;  // all depth slices get iterated thru at once, so depth must be 1
 
     cmd_compute_dispatch(cmd, compute_extent, p.thread_grp_sizes);
 

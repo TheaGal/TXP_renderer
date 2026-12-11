@@ -251,9 +251,6 @@ void Shader_volumetric_fog_per_depth_slice::compute(Camera_internal const& camer
     // Run.
     auto compute_extent{ p.g.volumetric_fog_per_depth_slice_image->get_extent() };
 
-    uint32_t const lut_depth_slices{ compute_extent.depth };
-    compute_extent.depth = 1;  // only evaluate one depth slice at a time
-
     cmd_compute_dispatch(cmd, compute_extent, p.thread_grp_sizes);
 
     // @NOTE: this gets transitioned before next image use, so no need for a
