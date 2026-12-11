@@ -940,7 +940,6 @@ void Renderer::render_one_frame(float_t delta_time, UI_state* ui_state)
             GPU_END_PROFILE_COMPUTE("clouds");
 
             GPU_BEGIN_PROFILE_COMPUTE("volumetric_fog_per_depth_slice");
-            g.asdfasdf();
             m.shad_volumetric_fog_per_depth_slice->compute(m.camera, render_view);
             GPU_END_PROFILE_COMPUTE("volumetric_fog_per_depth_slice");
 

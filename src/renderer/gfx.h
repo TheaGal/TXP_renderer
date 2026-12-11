@@ -287,9 +287,6 @@ public:
     /// Performs a copy.
     void copy_atmospheric_scattering_lut_to_debug_slice_image();
 
-    /// @DEBUG
-    void asdfasdf();
-
 
     /// .
     void compute_light_culling();
