@@ -61,25 +61,30 @@ float2 convert_ray_dir_to_lut_uv(const float3 ray_dir)  // @NOTE: `ray_dir` is n
 }
 
 float4 sample_atmos_scat_lut_at_depth(const float2 uv,
-                                      const float depth,
+                                      const float eye_depth,
                                       const float step_distance,
                                       const float lut_max_depth,
                                       const uint32_t3 lut_image_dimensions)
 {
     // @NOTE: RGB is color, A is density which affects transmission.
+    float4 color_transmission;
 
-    // @todo: multiply .a by the distance traveled so that it reflects the distance since each deppth slice is nonlinear.
-    // return float4(1, 0, 1, 1);  // @THEA: why isn't this working!?!??!?!?!
-    return float4(1, 0, 1, step_distance * 0.0001);  // @THEA: why isn't this working!?!??!?!?!
-    // return float4(1, 0, 1, step_distance * 100);  // @THEA: why isn't this working!?!??!?!?!
+    static const uint32_t k_atmos_scat_sample_mode = 0;
+    if (k_atmos_scat_sample_mode == 0)
+    {
+        // Normal render.
+        const float3 sample_uvw = float3(uv, eye_depth / lut_max_depth);
+        color_transmission = atmos_scat_lut_image.Load(uint4(lut_image_dimensions * sample_uvw, 0));
 
-    // static const float3 debug_vals[4] = {
-    //     float3(1, 0, 0),
-    //     float3(0, 1, 0),
-    //     float3(0, 0, 1),
-    //     float3(1, 0, 1),
-    // };
-    // return float4(debug_vals[DEBUG_thread_idx_z % 4], 1);
+        color_transmission.a *= (step_distance * 0.001);
+    }
+    else if (k_atmos_scat_sample_mode == 1)
+    {
+        // @DEBUG: purple color with constant density (controlled for step distance).
+        color_transmission = float4(1, 0, 1, step_distance * 0.0001);
+    }
+
+    return color_transmission;
 }
 
 float lut_sample_depth_to_eye_depth(const float lut_sample_depth, const float cam_z_far)
