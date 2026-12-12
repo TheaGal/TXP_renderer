@@ -18,11 +18,12 @@
                                     "elementCount": 4,
                                     "elementType": {
                                         "kind": "scalar",
-                                        "scalarType": "float32"
+                                        "scalarType": "float16"
                                     }
                                 }
                             },
-                            "binding": {"kind": "descriptorTableSlot", "index": 0}
+                            "binding": {"kind": "descriptorTableSlot", "index": 0},
+                            "format": "rgba16f"
                         },
                         {
                             "name": "depth_image",
@@ -47,11 +48,12 @@
                                     "elementCount": 4,
                                     "elementType": {
                                         "kind": "scalar",
-                                        "scalarType": "float32"
+                                        "scalarType": "float16"
                                     }
                                 }
                             },
-                            "binding": {"kind": "descriptorTableSlot", "index": 2}
+                            "binding": {"kind": "descriptorTableSlot", "index": 2},
+                            "format": "rgba16f"
                         }
                     ]
                 },
@@ -72,11 +74,12 @@
                                         "elementCount": 4,
                                         "elementType": {
                                             "kind": "scalar",
-                                            "scalarType": "float32"
+                                            "scalarType": "float16"
                                         }
                                     }
                                 },
-                                "binding": {"kind": "descriptorTableSlot", "index": 0}
+                                "binding": {"kind": "descriptorTableSlot", "index": 0},
+                                "format": "rgba16f"
                             },
                             {
                                 "name": "depth_image",
@@ -101,11 +104,12 @@
                                         "elementCount": 4,
                                         "elementType": {
                                             "kind": "scalar",
-                                            "scalarType": "float32"
+                                            "scalarType": "float16"
                                         }
                                     }
                                 },
-                                "binding": {"kind": "descriptorTableSlot", "index": 2}
+                                "binding": {"kind": "descriptorTableSlot", "index": 2},
+                                "format": "rgba16f"
                             }
                         ]
                     },

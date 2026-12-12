@@ -234,7 +234,7 @@ void Shader_atmospheric_scattering::compute(Camera_internal const& camera, void*
     push_consts.cam_z_far = cam_znear_zfar[1];
     push_consts.lut_depth_slice_idx = p.cur_lut_depth_slice_idx;
     push_consts.atmosphere_height = 10'400;  // @HARDCODE
-    push_consts.atmosphere_color_strength = 10;  // @HARDCODE
+    push_consts.atmosphere_color_strength = 5;  // @HARDCODE
     // push_consts.atmosphere_color_strength = 100;  // @HARDCODE
     push_consts.atmosphere_transmittance_strength = 2;  // @HARDCODE
     glm_vec3_copy(p.cur_sun_direction, push_consts.sun_direction);

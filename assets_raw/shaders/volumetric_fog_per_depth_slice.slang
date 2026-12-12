@@ -2,9 +2,9 @@
 
 cbuffer Uniforms
 {
-    Texture3D<float4> atmos_scat_lut_image;
+    Texture3D<half4> atmos_scat_lut_image;
     Texture2D<float> depth_image;
-    WTexture3D<float4> dest_image;
+    WTexture3D<half4> dest_image;
 }
 
 
@@ -60,21 +60,59 @@ float2 convert_ray_dir_to_lut_uv(const float3 ray_dir)  // @NOTE: `ray_dir` is n
                   inverse_lerp(radians(0), radians(360), euler_angle_y));
 }
 
-float4 sample_atmos_scat_lut_at_depth(const float2 uv,
-                                      const float eye_depth,
-                                      const float step_distance,
-                                      const float lut_max_depth,
-                                      const uint32_t3 lut_image_dimensions)
+half4 sample_3d_texture_trilinear(const Texture3D<half4> image,
+                                  const float3 sample_uvw,
+                                  const uint3 lut_image_dimensions)
+{
+    const float3 sample_uvw_inflated = (sample_uvw * lut_image_dimensions);
+    const int3 sample_uvw_inflated_floored = (int3)floor(sample_uvw * lut_image_dimensions);
+    const int3 sample_uvw_inflated__ceiled = (int3)ceil(sample_uvw * lut_image_dimensions);
+
+    const float3 interps = (sample_uvw_inflated - sample_uvw_inflated_floored);  // gives just the decimal part
+
+    const int3 sam_uvw_inf_f_mod = (sample_uvw_inflated_floored % lut_image_dimensions);
+    const int3 sam_uvw_inf_c_mod = (sample_uvw_inflated__ceiled % lut_image_dimensions);
+
+    const half4 c000 = image.Load(int4(sam_uvw_inf_f_mod.x, sam_uvw_inf_f_mod.y, sam_uvw_inf_f_mod.z, 0));
+    const half4 c010 = image.Load(int4(sam_uvw_inf_f_mod.x, sam_uvw_inf_c_mod.y, sam_uvw_inf_f_mod.z, 0));
+    const half4 c100 = image.Load(int4(sam_uvw_inf_c_mod.x, sam_uvw_inf_f_mod.y, sam_uvw_inf_f_mod.z, 0));
+    const half4 c110 = image.Load(int4(sam_uvw_inf_c_mod.x, sam_uvw_inf_c_mod.y, sam_uvw_inf_f_mod.z, 0));
+    const half4 c001 = image.Load(int4(sam_uvw_inf_f_mod.x, sam_uvw_inf_f_mod.y, sam_uvw_inf_c_mod.z, 0));
+    const half4 c011 = image.Load(int4(sam_uvw_inf_f_mod.x, sam_uvw_inf_c_mod.y, sam_uvw_inf_c_mod.z, 0));
+    const half4 c101 = image.Load(int4(sam_uvw_inf_c_mod.x, sam_uvw_inf_f_mod.y, sam_uvw_inf_c_mod.z, 0));
+    const half4 c111 = image.Load(int4(sam_uvw_inf_c_mod.x, sam_uvw_inf_c_mod.y, sam_uvw_inf_c_mod.z, 0));
+
+    const float4 c00 = lerp(c000, c001, interps.z);
+    const float4 c01 = lerp(c010, c011, interps.z);
+    const float4 c10 = lerp(c100, c101, interps.z);
+    const float4 c11 = lerp(c110, c111, interps.z);
+
+    const float4 c0 = lerp(c00, c01, interps.y);
+    const float4 c1 = lerp(c10, c11, interps.y);
+
+    const float4 c = lerp(c0, c1, interps.x);
+
+    return (half4)c;
+}
+
+half4 sample_atmos_scat_lut_at_depth(const float2 uv,
+                                     const float eye_depth,
+                                     const float step_distance,
+                                     const float lut_max_depth,
+                                     const uint32_t3 lut_image_dimensions)
 {
     // @NOTE: RGB is color, A is density which affects transmission.
-    float4 color_transmission;
+    half4 color_transmission;
 
     static const uint32_t k_atmos_scat_sample_mode = 0;
     if (k_atmos_scat_sample_mode == 0)
     {
         // Normal render.
         const float3 sample_uvw = float3(uv, eye_depth / lut_max_depth);
-        color_transmission = atmos_scat_lut_image.Load(uint4(lut_image_dimensions * sample_uvw, 0));
+        color_transmission = sample_3d_texture_trilinear(atmos_scat_lut_image,
+                                                         sample_uvw,
+                                                         lut_image_dimensions);
+        // color_transmission = atmos_scat_lut_image.Load(uint4(lut_image_dimensions * sample_uvw, 0));
 
         color_transmission.a *= (step_distance * 0.001);
     }
@@ -196,7 +234,7 @@ void compute_main(uniform float4x4 inv_cam_projview,
         uint lut_image_w, lut_image_h, lut_image_d;
         atmos_scat_lut_image.GetDimensions(lut_image_w, lut_image_h, lut_image_d);
 
-        float4 color_rgb_density_a = float4(0);
+        half4 color_rgb_density_a = half4(0);
 
         [loop]
         for (uint32_t i = 0; i < raymarch_num_steps; i++)
@@ -218,13 +256,13 @@ void compute_main(uniform float4x4 inv_cam_projview,
         else if (k_debug_render == 1)
         {
             // @DEBUG: different color if passed or failed depth check.
-            dest_image.Store(thread_idx.xyz, raymarch_num_steps > 0 ? float4(1, 0, 0, 1)
-                                                                    : float4(1, 0, 0, 1));
+            dest_image.Store(thread_idx.xyz, raymarch_num_steps > 0 ? half4(1, 0, 0, 1)
+                                                                    : half4(1, 0, 0, 1));
         }
         else if (k_debug_render == 2)
         {
             // Error color.
-            dest_image.Store(thread_idx.xyz, float4(1, 0, 1, 1));
+            dest_image.Store(thread_idx.xyz, half4(1, 0, 1, 1));
         }
     }
 }

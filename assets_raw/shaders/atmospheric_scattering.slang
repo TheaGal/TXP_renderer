@@ -181,6 +181,9 @@ float4 atmosphere(float3 r, float3 r0, float2 sample_range, float2 isectPlanet, 
 }
 
 
+static const uint32_t k_debug_mode = 0;  // @DEBUG
+
+
 [shader("compute")]
 [numthreads(16, 16, 1)]
 void compute_main(uniform float3 cam_position,  // @TODO: take this out? just having fixed cam position could be good (if no space levels)  @REPLY: just make these static depending on the area (so hardcoded cam position)... or ig you could try it with the unfixed cam position
@@ -208,6 +211,13 @@ void compute_main(uniform float3 cam_position,  // @TODO: take this out? just ha
     {
         const float3 ray_world = calc_ray_world(float2((float)thread_idx.x / (float)dest_image_w,
                                                        (float)thread_idx.y / (float)dest_image_h));
+        if (k_debug_mode == 1)
+        {
+            dest_image.Store(uint3(thread_idx.xy, lut_depth_slice_idx),
+                             float4(ray_world, 1));
+            return;
+        }
+
         const float2 sample_range = float2((float)lut_depth_slice_idx / (float)dest_image_d,
                                            (float)(lut_depth_slice_idx + 1) / (float)dest_image_d) *
                                         cam_z_far;
