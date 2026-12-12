@@ -39,9 +39,10 @@ struct Shader_atmospheric_scattering_push_constants  // @TODO: move this to gfx_
     uint32_t lut_depth_slice_idx;
     float_t atmosphere_height;
     float_t atmosphere_color_strength;
-    float_t sun_radius;
+    float_t atmosphere_transmittance_strength;
 
     vec3 sun_direction;
+    float_t sun_radius;
 };
 
 
@@ -233,9 +234,11 @@ void Shader_atmospheric_scattering::compute(Camera_internal const& camera, void*
     push_consts.cam_z_far = cam_znear_zfar[1];
     push_consts.lut_depth_slice_idx = p.cur_lut_depth_slice_idx;
     push_consts.atmosphere_height = 10'400;  // @HARDCODE
-    push_consts.atmosphere_color_strength = 100;  // @HARDCODE
-    push_consts.sun_radius = 0.15;  // @HARDCODE
+    push_consts.atmosphere_color_strength = 10;  // @HARDCODE
+    // push_consts.atmosphere_color_strength = 100;  // @HARDCODE
+    push_consts.atmosphere_transmittance_strength = 2;  // @HARDCODE
     glm_vec3_copy(p.cur_sun_direction, push_consts.sun_direction);
+    push_consts.sun_radius = 0.15;  // @HARDCODE
 
     // Sanity check.
     if (!glm_eq(cam_position[0], push_consts.cam_position[0]) ||

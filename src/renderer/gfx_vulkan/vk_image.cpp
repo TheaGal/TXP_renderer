@@ -12,7 +12,7 @@
 #include "btlogger.h"
 #include "vk_structs.h"
 
-#include <cinttypes>
+#include <cmath>
 #include <cstdint>
 #include <list>
 #include <stdexcept>
@@ -531,13 +531,15 @@ void Allocated_image::setup_image()
                  ? VkExtent3D{ 1, 1, 1 }
                  : s_render_view_sizes[m_params.input_extent.rel_to_size_of_rend_view_idx]);
 
-        extent.width *= m_params.input_extent.width;
-        extent.height *= m_params.input_extent.height;
-        extent.depth *= m_params.input_extent.depth;
-
-        extent.width = std::max(1u, extent.width);
-        extent.height = std::max(1u, extent.height);
-        extent.depth = std::max(1u, extent.depth);
+        extent.width =
+            std::max(1u,
+                     static_cast<uint32_t>(std::ceilf(extent.width * m_params.input_extent.width)));
+        extent.height = std::max(
+            1u,
+            static_cast<uint32_t>(std::ceilf(extent.height * m_params.input_extent.height)));
+        extent.depth =
+            std::max(1u,
+                     static_cast<uint32_t>(std::ceilf(extent.depth * m_params.input_extent.depth)));
 
         return extent;
     }();

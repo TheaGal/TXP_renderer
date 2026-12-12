@@ -108,7 +108,7 @@
                     }
                 },
                 {
-                    "name": "sun_radius",
+                    "name": "atmosphere_transmittance_strength",
                     "binding": {"kind": "uniform", "offset": 28, "size": 4, "elementStride": 0},
                     "type": {
                         "kind": "scalar",
@@ -125,6 +125,14 @@
                             "kind": "scalar",
                             "scalarType": "float32"
                         }
+                    }
+                },
+                {
+                    "name": "sun_radius",
+                    "binding": {"kind": "uniform", "offset": 44, "size": 4, "elementStride": 0},
+                    "type": {
+                        "kind": "scalar",
+                        "scalarType": "float32"
                     }
                 },
                 {

@@ -24,18 +24,18 @@ float3 calc_raymarch_pos_at_depth(float4x4 inv_cam_projview,
 
 float calc_depth_at_screen_pos(uint3 thread_idx)
 {
-    // Get nearest z value in depth image.
+    // Get _furthest_ z value in depth image.
     // @TODO: if this is already precalc then this wouldn't be needed!
-    const int3 sample_pos = int3(thread_idx.x * 12, thread_idx.y * 12, 0);  // since 1/12 of the size
-    // const int3 sample_pos = int3(thread_idx.x * 2, thread_idx.y * 2, 0);
 
-    float depth = -1;
-    depth = max(depth, depth_image.Load(sample_pos, int2(0, 0)));
-    // depth = max(depth, depth_image.Load(sample_pos, int2(1, 0)));
-    // depth = max(depth, depth_image.Load(sample_pos, int2(0, 1)));
-    // depth = max(depth, depth_image.Load(sample_pos, int2(1, 1)));
-
-    // @NOTE: going to just sample the one spot in depth here and if there are visual bugs or anything, they should be easier to spot with this.
+    float depth = 1;
+    [unroll]
+    for (uint i = 0; i <= 12; i++)
+        [unroll]
+        for (uint j = 0; j <= 12; j++)
+        {
+            const int3 sample_pos = int3((thread_idx.x * 12) + i, (thread_idx.y * 12) + j, 0);  // since 1/12 of the size
+            depth = min(depth, depth_image.Load(sample_pos));  // @NOTE: min() for furthest
+        }
 
     return depth;
 }

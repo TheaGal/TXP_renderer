@@ -78,7 +78,7 @@ float depth_to_lut_sample_depth(const float depth,
     const float k_multi = (cam_z_far / log(cam_z_far + 1));
     eye_depth = log(eye_depth + 1) * k_multi;
 
-    return (eye_depth / cam_z_far);
+    return min(1.0 - 1e-6, eye_depth / cam_z_far);
 }
 
 

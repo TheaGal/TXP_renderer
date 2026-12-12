@@ -312,7 +312,10 @@ void TXP::Graphics::begin_rendering_render_view(size_t rend_view_idx)
     auto* color_image{ m_pimpl->render_views[rend_view_idx].color_image };
     auto* depth_image{ m_pimpl->render_views[rend_view_idx].depth_image };
 
-    m_pimpl->begin_rendering(*color_image, vec4{ 0.0882, 0.180, 0.119, 1 }, depth_image);
+    m_pimpl->begin_rendering(*color_image,
+                             rend_view_idx == 0 ? vec4{ 0, 0, 0, 1 }
+                                                : vec4{ 0.0882, 0.180, 0.119, 1 },
+                             depth_image);
 }
 
 void TXP::Graphics::end_rendering_render_view(size_t /*rend_view_idx*/)
@@ -362,6 +365,13 @@ void TXP::Graphics::copy_atmospheric_scattering_lut_to_debug_slice_image()
         m_pimpl->atmospheric_scattering_lut_image->get_image(),
         m_pimpl->atmospheric_scattering_lut_image->get_extent(),
         m_pimpl->debug_atmospheric_scattering_lut_image->get_image());
+
+    // Transition image to imgui readable format.
+    auto cmd{ m_pimpl->get_current_frame().graphics_queue_command_buffer.get() };
+    Vk_Image::Image::transition_to(
+        cmd,
+        { { &m_pimpl->debug_atmospheric_scattering_lut_image->get_image(),
+            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL } });
 }
 
 void TXP::Graphics::compute_light_culling()
