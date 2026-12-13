@@ -64,9 +64,9 @@ half4 sample_3d_texture_trilinear(const Texture3D<half4> image,
                                   const float3 sample_uvw,
                                   const uint3 lut_image_dimensions)
 {
-    const float3 sample_uvw_inflated = (sample_uvw * lut_image_dimensions);
-    const int3 sample_uvw_inflated_floored = (int3)floor(sample_uvw * lut_image_dimensions);
-    const int3 sample_uvw_inflated__ceiled = (int3)ceil(sample_uvw * lut_image_dimensions);
+    const float3 sample_uvw_inflated = (sample_uvw * lut_image_dimensions) + float3(0.5);
+    const int3 sample_uvw_inflated_floored = (int3)floor(sample_uvw_inflated);
+    const int3 sample_uvw_inflated__ceiled = (int3)ceil(sample_uvw_inflated);
 
     const float3 interps = (sample_uvw_inflated - sample_uvw_inflated_floored);  // gives just the decimal part
 

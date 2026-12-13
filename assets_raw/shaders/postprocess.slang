@@ -81,6 +81,46 @@ float depth_to_lut_sample_depth(const float depth,
     return min(1.0 - 1e-6, eye_depth / cam_z_far);
 }
 
+// @NOTE: this is slightly different from `sample_3d_texture_trilinear()` in volumetric_fog_per_depth_slice.slang
+half4 sample_3d_texture_trilinear(const Texture3D<half4> image,
+                                  const float3 sample_uvw,
+                                  const uint3 image_dimensions)
+{
+    // return image.Load(int4(sample_uvw * image_dimensions, 0));
+
+    const float3 sample_uvw_inflated = (sample_uvw * image_dimensions);
+    const int3 sample_uvw_inflated_floored = (int3)floor(sample_uvw_inflated);
+    const int3 sample_uvw_inflated__ceiled = (int3)ceil(sample_uvw_inflated);
+
+    const float3 interps = (sample_uvw_inflated - sample_uvw_inflated_floored);  // gives just the decimal part
+
+    const int3 sam_uvw_inf_f_mod = clamp(sample_uvw_inflated_floored, int3(0), image_dimensions - int3(1));
+    const int3 sam_uvw_inf_c_mod = clamp(sample_uvw_inflated__ceiled, int3(0), image_dimensions - int3(1));
+    // const int3 sam_uvw_inf_f_mod = (sample_uvw_inflated_floored % image_dimensions);
+    // const int3 sam_uvw_inf_c_mod = (sample_uvw_inflated__ceiled % image_dimensions);
+
+    const half4 c000 = image.Load(int4(sam_uvw_inf_f_mod.x, sam_uvw_inf_f_mod.y, sam_uvw_inf_f_mod.z, 0));
+    const half4 c010 = image.Load(int4(sam_uvw_inf_f_mod.x, sam_uvw_inf_c_mod.y, sam_uvw_inf_f_mod.z, 0));
+    const half4 c100 = image.Load(int4(sam_uvw_inf_c_mod.x, sam_uvw_inf_f_mod.y, sam_uvw_inf_f_mod.z, 0));
+    const half4 c110 = image.Load(int4(sam_uvw_inf_c_mod.x, sam_uvw_inf_c_mod.y, sam_uvw_inf_f_mod.z, 0));
+    const half4 c001 = image.Load(int4(sam_uvw_inf_f_mod.x, sam_uvw_inf_f_mod.y, sam_uvw_inf_c_mod.z, 0));
+    const half4 c011 = image.Load(int4(sam_uvw_inf_f_mod.x, sam_uvw_inf_c_mod.y, sam_uvw_inf_c_mod.z, 0));
+    const half4 c101 = image.Load(int4(sam_uvw_inf_c_mod.x, sam_uvw_inf_f_mod.y, sam_uvw_inf_c_mod.z, 0));
+    const half4 c111 = image.Load(int4(sam_uvw_inf_c_mod.x, sam_uvw_inf_c_mod.y, sam_uvw_inf_c_mod.z, 0));
+
+    const float4 c00 = lerp(c000, c001, interps.z);
+    const float4 c01 = lerp(c010, c011, interps.z);
+    const float4 c10 = lerp(c100, c101, interps.z);
+    const float4 c11 = lerp(c110, c111, interps.z);
+
+    const float4 c0 = lerp(c00, c01, interps.y);
+    const float4 c1 = lerp(c10, c11, interps.y);
+
+    const float4 c = lerp(c0, c1, interps.x);
+
+    return (half4)c;
+}
+
 
 [shader("compute")]
 [numthreads(16, 16, 1)]
@@ -136,12 +176,13 @@ void compute_main(uniform uint32_t do_full_postprocess,
                                         (float)thread_idx.y / (float)color_image_h,
                                         depth_to_lut_sample_depth(depth, inv_cam_proj, cam_z_far));
 
-                fog_color = volum_fog_propagated_image.Load(
-                    int4(fog_uvw.x * volum_fog_propagated_image_w,
-                         fog_uvw.y * volum_fog_propagated_image_h,
-                         fog_uvw.z * volum_fog_propagated_image_d,
-                         0));
-                fog_color.a = (1.0 - fog_color.a);
+                fog_color = sample_3d_texture_trilinear(volum_fog_propagated_image, fog_uvw, uint3(volum_fog_propagated_image_w, volum_fog_propagated_image_h, volum_fog_propagated_image_d));
+                // fog_color = volum_fog_propagated_image.Load(
+                //     int4(fog_uvw.x * volum_fog_propagated_image_w,
+                //          fog_uvw.y * volum_fog_propagated_image_h,
+                //          fog_uvw.z * volum_fog_propagated_image_d,
+                //          0));
+                fog_color.a = (1.0h - fog_color.a);
             }
 
             ui_color = half4(ui_image.Load(thread_idx));
