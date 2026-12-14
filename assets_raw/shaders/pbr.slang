@@ -260,6 +260,7 @@ float sample_shadow_pcf(const float2 uv_coords,
     constexpr uint32_t k_num_vogel_samples = 4;
     constexpr float k_vogel_sample_factor = 1.0 / k_num_vogel_samples;
 
+    [unroll]
     for (uint32_t i = 0; i < k_num_vogel_samples; i++)
     {
         const float2 vogel_pos =
@@ -309,7 +310,6 @@ float calc_directional_shadow(float3 world_pos,
                               Directional_light_shadow directional_shadows[4],
                               float4 directional_shadow_splits,
                               float4 directional_shadow_split_band_widths,
-                              float NdotL,
                               const float2 fragcoord)
 {
     const float view_depth = -view_pos.z;  // right handed coords make z depth negative
@@ -479,7 +479,6 @@ float3 pbr_lighting(VS_output input, float4 base_color)
                                            input.light_data->directional_shadows,
                                            input.light_data->directional_shadow_splits,
                                            input.light_data->directional_shadow_split_band_widths,
-                                           NdotL,
                                            input.pos.xy)
                  : 1.0);
 

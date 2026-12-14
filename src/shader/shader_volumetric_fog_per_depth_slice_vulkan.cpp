@@ -35,6 +35,7 @@ struct Shader_volumetric_fog_per_depth_slice_push_constants
     mat4 inv_cam_projview;
     vec3 cam_position;
     float_t cam_z_far;
+    VkDeviceAddress lighting_data_dev_addr;
 };
 
 
@@ -54,7 +55,8 @@ struct Shader_volumetric_fog_per_depth_slice::Impl
             {
                 { 0, { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE } },
                 { 1, { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE } },
-                { 2, { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE } },
+                { 2, { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE } },
+                { 3, { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE } },
             },
             VK_SHADER_STAGE_COMPUTE_BIT,
             0);
@@ -92,6 +94,7 @@ struct Shader_volumetric_fog_per_depth_slice::Impl
         // Build descriptors.
         sp.descriptor_set_images.emplace_back(&g.atmospheric_scattering_lut_image->get_image());
         sp.descriptor_set_images.emplace_back(&render_view.depth_image->get_image());
+        sp.descriptor_set_images.emplace_back(&g.shadow_atlas_texture_image->get_image());
         sp.descriptor_set_images.emplace_back(&g.volumetric_fog_per_depth_slice_image->get_image());
 
         sp.destination_image = &g.volumetric_fog_per_depth_slice_image->get_image();
@@ -107,6 +110,7 @@ struct Shader_volumetric_fog_per_depth_slice::Impl
             { g.atmospheric_scattering_lut_image->get_image_view(),
               VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
             { render_view.depth_image->get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
+            { g.shadow_atlas_texture_image->get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
             { g.volumetric_fog_per_depth_slice_image->get_image_view(),
               VK_DESCRIPTOR_TYPE_STORAGE_IMAGE },
         };
@@ -197,7 +201,9 @@ void Shader_volumetric_fog_per_depth_slice::compute(Camera_internal const& camer
         p.build_descriptor();
     }
 
-    auto& gqcb{ p.g.get_current_frame().graphics_queue_command_buffer };
+    auto& current_frame{ p.g.get_current_frame() };
+
+    auto& gqcb{ current_frame.graphics_queue_command_buffer };
     auto cmd{ gqcb.get() };
 
     TracyVkZone(gqcb.get_tracy(), cmd, "Compute Shader_volumetric_fog_per_depth_slice");
@@ -240,6 +246,7 @@ void Shader_volumetric_fog_per_depth_slice::compute(Camera_internal const& camer
 
     btglm_rvec3_to_vec3(cam_position, push_consts.cam_position);
     push_consts.cam_z_far = cam_znear_zfar[1];
+    push_consts.lighting_data_dev_addr = current_frame.lighting_data_buffer.get_device_address();
 
     vkCmdPushConstants(cmd,
                        p.shader_pipeline.pipeline_layout,
@@ -252,9 +259,6 @@ void Shader_volumetric_fog_per_depth_slice::compute(Camera_internal const& camer
     auto compute_extent{ p.g.volumetric_fog_per_depth_slice_image->get_extent() };
 
     cmd_compute_dispatch(cmd, compute_extent, p.thread_grp_sizes);
-
-    // @NOTE: this gets transitioned before next image use, so no need for a
-    //        `wait_until_completion()` step.
 }
 
 }  // namespace Shader

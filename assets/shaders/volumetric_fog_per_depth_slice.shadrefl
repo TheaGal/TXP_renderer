@@ -2,7 +2,7 @@
     "parameters": [
         {
             "name": "Uniforms",
-            "binding": {"kind": "descriptorTableSlot", "index": 0, "count": 3},
+            "binding": {"kind": "descriptorTableSlot", "index": 0, "count": 4},
             "type": {
                 "kind": "constantBuffer",
                 "elementType": {
@@ -38,6 +38,18 @@
                             "binding": {"kind": "descriptorTableSlot", "index": 1}
                         },
                         {
+                            "name": "shadow_atlas_texture",
+                            "type": {
+                                "kind": "resource",
+                                "baseShape": "texture2D",
+                                "resultType": {
+                                    "kind": "scalar",
+                                    "scalarType": "float32"
+                                }
+                            },
+                            "binding": {"kind": "descriptorTableSlot", "index": 2}
+                        },
+                        {
                             "name": "dest_image",
                             "type": {
                                 "kind": "resource",
@@ -52,7 +64,7 @@
                                     }
                                 }
                             },
-                            "binding": {"kind": "descriptorTableSlot", "index": 2},
+                            "binding": {"kind": "descriptorTableSlot", "index": 3},
                             "format": "rgba16f"
                         }
                     ]
@@ -94,6 +106,18 @@
                                 "binding": {"kind": "descriptorTableSlot", "index": 1}
                             },
                             {
+                                "name": "shadow_atlas_texture",
+                                "type": {
+                                    "kind": "resource",
+                                    "baseShape": "texture2D",
+                                    "resultType": {
+                                        "kind": "scalar",
+                                        "scalarType": "float32"
+                                    }
+                                },
+                                "binding": {"kind": "descriptorTableSlot", "index": 2}
+                            },
+                            {
                                 "name": "dest_image",
                                 "type": {
                                     "kind": "resource",
@@ -108,12 +132,12 @@
                                         }
                                     }
                                 },
-                                "binding": {"kind": "descriptorTableSlot", "index": 2},
+                                "binding": {"kind": "descriptorTableSlot", "index": 3},
                                 "format": "rgba16f"
                             }
                         ]
                     },
-                    "binding": {"kind": "descriptorTableSlot", "index": 0, "count": 3}
+                    "binding": {"kind": "descriptorTableSlot", "index": 0, "count": 4}
                 }
             }
         }
@@ -157,6 +181,14 @@
                     }
                 },
                 {
+                    "name": "light_data",
+                    "binding": {"kind": "uniform", "offset": 80, "size": 8, "elementStride": 0},
+                    "type": {
+                        "kind": "pointer",
+                        "valueType": "Lighting_data"
+                    }
+                },
+                {
                     "name": "thread_idx",
                     "semanticName": "SV_DISPATCHTHREADID",
                     "type": {
@@ -185,7 +217,7 @@
             "bindings": [
                 {
                     "name": "Uniforms",
-                    "binding": {"kind": "descriptorTableSlot", "index": 0, "count": 3}
+                    "binding": {"kind": "descriptorTableSlot", "index": 0, "count": 4}
                 }
             ]
         }

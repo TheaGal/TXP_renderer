@@ -272,9 +272,12 @@ void Shader_directional_light_shadow::draw(
                              draw_instance);
         }
     }
+
+    // @NOTE: this gets transitioned before next image use, so no need for a
+    //        `wait_until_completion()` step.
 }
 
-void Shader_directional_light_shadow::wait_until_completion()
+void Shader_directional_light_shadow::transition_result_to_gfx_shader_read()
 {
     ZoneScoped;
 

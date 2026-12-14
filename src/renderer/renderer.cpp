@@ -876,8 +876,6 @@ void Renderer::render_one_frame(float_t delta_time, UI_state* ui_state)
             {
                 g.copy_atmospheric_scattering_lut_to_debug_slice_image();
             }
-
-            m.shad_directional_light_shadow->wait_until_completion();
         }
 
         // if (is_main_cam_matrix)  // @TEMP: @TODO: when render view resizes, the descriptor set for this compute shader needs to get recreated.
@@ -903,6 +901,8 @@ void Renderer::render_one_frame(float_t delta_time, UI_state* ui_state)
             "render view 15",
         };
         GPU_BEGIN_PROFILE_GFX(k_render_view_region_names[render_view_idx]);
+
+        m.shad_directional_light_shadow->transition_result_to_gfx_shader_read();
 
         g.begin_rendering_render_view(render_view_idx);
 

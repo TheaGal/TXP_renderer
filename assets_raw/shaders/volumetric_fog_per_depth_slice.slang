@@ -4,8 +4,42 @@ cbuffer Uniforms
 {
     Texture3D<half4> atmos_scat_lut_image;
     Texture2D<float> depth_image;
+    Texture2D<float> shadow_atlas_texture;
     WTexture3D<half4> dest_image;
 }
+
+
+struct Directional_light
+{
+    float4 direction_xyz_intensity_w;
+    float4 color;
+};
+
+struct Directional_light_shadow
+{
+    float4x4 light_projection;
+    float4x4 light_view;
+    float2 shadow_atlas_uv_min;
+    float2 shadow_atlas_uv_max;
+    uint32_t pcf_radius;
+    uint32_t pad0[3];
+};
+
+struct Point_light
+{
+    float4 position_xyz_intensity_w;
+    float4 color;
+};
+
+struct Lighting_data
+{
+    Directional_light directional_light;
+    Directional_light_shadow directional_shadows[4];
+    float4 directional_shadow_splits;
+    float4 directional_shadow_split_band_widths;
+    Point_light point_lights[128];
+    uint32_t num_point_lights;
+};
 
 
 float3 calc_raymarch_pos_at_depth(float4x4 inv_cam_projview,
@@ -60,6 +94,111 @@ float2 convert_ray_dir_to_lut_uv(const float3 ray_dir)  // @NOTE: `ray_dir` is n
                   inverse_lerp(radians(0), radians(360), euler_angle_y));
 }
 
+
+/// Interleaved gradient noise.
+// @COPYPASTA
+float compute_interleaved_gradient_noise(const float2 fragcoord)
+{
+    return frac(52.9829189 * frac(0.06711056 * fragcoord.x + 0.00583715 * fragcoord.y));
+}
+
+static const float PI = 3.14159265359;
+
+/// Samples shadow.
+// @COPYPASTA
+// @NOTE: not pcf!!
+float sample_shadow_pcf(const float2 uv_coords,
+                        const int32_t pcf_radius,
+                        const float light_view_space_depth)
+{
+    float shadow = 1;
+
+    constexpr float one_texel = 1.0 / 4096.0;  // @HARDCODE
+
+    constexpr uint32_t k_num_vogel_samples = 1;  // @CHANGED
+    constexpr float k_vogel_sample_factor = 1.0 / k_num_vogel_samples;
+
+    // @CHANGED
+    uint2 shad_atlas_tex_size;
+    shadow_atlas_texture.GetDimensions(shad_atlas_tex_size.x, shad_atlas_tex_size.y);
+
+    [unroll]
+    for (uint32_t i = 0; i < k_num_vogel_samples; i++)
+    {
+        // @CHANGED
+        const float shadow_tex_depth =
+            shadow_atlas_texture.Load(int3(int2(uv_coords * shad_atlas_tex_size), 0)).r;
+        // const float shadow_tex_depth =
+        //     shadow_atlas_texture.SampleLevelZero(
+        //         uv_coords + float2(vogel_pos.x * one_texel, vogel_pos.y * one_texel)).r;
+
+        if (shadow_tex_depth < light_view_space_depth)
+            shadow -= k_vogel_sample_factor;  // in shadow!
+    }
+
+    return shadow;
+}
+
+/// Calculates UV coords and samples a cascade's shadow.
+// @COPYPASTA
+float sample_shadow_at_cascade(float3 world_pos,
+                               Directional_light_shadow directional_shadows[4],
+                               uint32_t cascade_idx)
+{
+    // Calc shadow depth.
+    const float4 frag_pos = mul(directional_shadows[cascade_idx].light_view,
+                                float4(world_pos, 1));
+    const float light_view_space_depth = frag_pos.z;
+
+    // Calc shadow uv.
+    const float4 clip_pos = mul(directional_shadows[cascade_idx].light_projection, frag_pos);
+
+    const float2 uv_raw = clip_pos.xy * 0.5 + float2(0.5);
+
+    const float2 uv_coords = lerp(directional_shadows[cascade_idx].shadow_atlas_uv_min,
+                                  directional_shadows[cascade_idx].shadow_atlas_uv_max,
+                                  uv_raw);
+
+    // Check if in shadow.
+    const int32_t pcf_radius = directional_shadows[cascade_idx].pcf_radius;
+    return sample_shadow_pcf(uv_coords, pcf_radius, light_view_space_depth);
+}
+
+/// Calculates shadow of directional light.
+// @COPYPASTA
+float calc_directional_shadow_cheap(float3 world_pos,
+                                    const float eye_depth,
+                                    const float raymarch_step_size,
+                                    Directional_light_shadow directional_shadows[4],
+                                    float4 directional_shadow_splits,
+                                    const float2 fragcoord)
+{
+    const float view_depth = eye_depth +
+                                 (raymarch_step_size *
+                                      compute_interleaved_gradient_noise(fragcoord));
+
+    float shadow = 1;
+    if (view_depth < directional_shadow_splits.w)
+    {
+        // Calc which cascade to look.
+        uint32_t cascade_idx;
+
+        [unroll]
+        for (int32_t i = 4 - 1; i >= 0; i--)
+        {
+            if (i == 4 - 1 || view_depth < directional_shadow_splits[i])
+            {
+                cascade_idx = i;
+            }
+        }
+
+        shadow = sample_shadow_at_cascade(world_pos, directional_shadows, cascade_idx);
+    }
+
+    return shadow;
+}
+
+
 half4 sample_3d_texture_trilinear(const Texture3D<half4> image,
                                   const float3 sample_uvw,
                                   const uint3 lut_image_dimensions)
@@ -95,8 +234,10 @@ half4 sample_3d_texture_trilinear(const Texture3D<half4> image,
     return (half4)c;
 }
 
-half4 sample_atmos_scat_lut_at_depth(const float2 uv,
+half4 sample_atmos_scat_lut_at_depth(const float3 world_pos,
+                                     const float2 uv,
                                      const float eye_depth,
+                                     Lighting_data* light_data,
                                      const float step_distance,
                                      const float lut_max_depth,
                                      const uint32_t3 lut_image_dimensions)
@@ -114,7 +255,15 @@ half4 sample_atmos_scat_lut_at_depth(const float2 uv,
                                                          lut_image_dimensions);
         // color_transmission = atmos_scat_lut_image.Load(uint4(lut_image_dimensions * sample_uvw, 0));
 
-        color_transmission.a *= (step_distance * 0.001);
+        const float shadow =
+            calc_directional_shadow_cheap(world_pos,
+                                          eye_depth,
+                                          step_distance,
+                                          light_data->directional_shadows,
+                                          light_data->directional_shadow_splits,
+                                          uv);
+
+        color_transmission.a *= (step_distance * 0.001 * shadow);
     }
     else if (k_atmos_scat_sample_mode == 1)
     {
@@ -142,6 +291,7 @@ static const uint k_debug_render = 0;  // @DEBUG
 void compute_main(uniform float4x4 inv_cam_projview,
                   uniform float3 cam_position,
                   uniform float cam_z_far,  // @NOTE: this is how far out the LUT goes
+                  uniform Lighting_data* light_data,
                   uint3 thread_idx : SV_DispatchThreadID,
                   uint3 local_thread_idx : SV_GroupThreadID)
 {
@@ -155,6 +305,7 @@ void compute_main(uniform float4x4 inv_cam_projview,
 
         // Calc raymarching start props.
         uint32_t raymarch_num_steps;
+        float3 raymarch_start_pos;
         float raymarch_pos_z;
         float3 raymarch_dir;
         float raymarch_step_dist;
@@ -177,9 +328,9 @@ void compute_main(uniform float4x4 inv_cam_projview,
             //                                                              screen_pos,
             //                                                              depth);
 
-            const float3 raymarch_start_pos = calc_raymarch_pos_at_depth(inv_cam_projview,
-                                                                         screen_pos,
-                                                                         1.0);  // 1 for reverse depth
+            raymarch_start_pos = calc_raymarch_pos_at_depth(inv_cam_projview,
+                                                            screen_pos,
+                                                            1.0);  // 1 for reverse depth
 
             const float depth = calc_depth_at_screen_pos(thread_idx);
             const float3 raymarch_depth_pos = calc_raymarch_pos_at_depth(inv_cam_projview,
@@ -240,8 +391,10 @@ void compute_main(uniform float4x4 inv_cam_projview,
         for (uint32_t i = 0; i < raymarch_num_steps; i++)
         {
             color_rgb_density_a +=
-                sample_atmos_scat_lut_at_depth(lut_uv,
+                sample_atmos_scat_lut_at_depth(raymarch_start_pos + (raymarch_dir * raymarch_pos_z),
+                                               lut_uv,
                                                raymarch_pos_z,
+                                               light_data,
                                                raymarch_step_dist,
                                                cam_z_far,
                                                uint32_t3(lut_image_w, lut_image_h, lut_image_d));

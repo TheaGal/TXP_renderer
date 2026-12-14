@@ -261,7 +261,7 @@ void Shader_postprocess::compute(bool do_full_postprocess,
 
     Shader_postprocess_push_constants push_consts{
         .do_full_postprocess = do_full_postprocess,
-        .exposure = 10.0f,
+        .exposure = 1.0f,
         .gamma = 2.2f,
         .cam_z_far = cam_znear_zfar[1],
     };
