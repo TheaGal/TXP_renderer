@@ -680,6 +680,12 @@ void Renderer::build()
     // Init list of render objects.
     m.render_object_list.clear();
     m.model_mesh_ref_list.resize(65535);  // @NOTE: from per-instance data max entries.
+
+    // Lock in focus into window if non-editor renderer.
+    if (!m.is_editor_mode)
+    {
+        g.lock_into_game_cam(m.camera);
+    }
 }
 
 void Renderer::shutdown_loop()

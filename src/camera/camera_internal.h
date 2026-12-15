@@ -47,7 +47,7 @@ public:
     void get_main_cam_follow_orbit_orbits(vec2 out_orbit_angles) const;
     void set_main_cam_follow_orbit_cam_angle_offset_euler(vec3 const offset_angles);
 
-    void copy_cam_transform(uint32_t const src_cam_idx, uint32_t const dest_cam_idx);
+    bool copy_cam_transform(uint32_t const src_cam_idx, uint32_t const dest_cam_idx);
 
     bool& bind_main_cam_and_first_scene_cam_handle();
 

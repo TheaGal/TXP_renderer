@@ -212,6 +212,9 @@ public:
     /// Polls for input events.
     void poll_input_events();
 
+    /// Lock into the renderer running as a game camera.
+    void lock_into_game_cam(Camera_internal& camera);
+
     /// Gets the whole window as one render view.
     void whole_window_single_render_view(std::vector<Render_view_size>& out_rend_view_sizes);
 

@@ -52,12 +52,12 @@ void Camera::get_view_direction(vec3 out_direction) const
 
 void Camera::copy_main_cam_transform_to_first_scene_view_cam_transform()
 {
-    m_pimpl->camera.copy_cam_transform(0, 1);
+    (void)m_pimpl->camera.copy_cam_transform(0, 1);
 }
 
 void Camera::copy_first_scene_view_cam_transform_to_main_cam_transform()
 {
-    m_pimpl->camera.copy_cam_transform(1, 0);
+    (void)m_pimpl->camera.copy_cam_transform(1, 0);
 }
 
 std::vector<Cam_matrix> const& Camera::get_calculated_camera_matrices() const

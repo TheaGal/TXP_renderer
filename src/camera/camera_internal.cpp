@@ -61,6 +61,7 @@ void Camera_internal::set_render_view_sizes(std::vector<Render_view_size> const&
 
 void Camera_internal::set_controlling_camera(size_t camera_idx)
 {
+    assert(camera_idx < m_camera_states.size());
     m_controlling_camera_state_idx = camera_idx;
     m_ignore_mouse_delta_frames = 1;
 }
@@ -118,8 +119,13 @@ void Camera_internal::update(float_t delta_time)
     // Update bound cams if the setting is checked.
     if (m_bind_main_cam_and_first_scene_cam && m_controlling_camera_state_idx <= 1)
     {
-        copy_cam_transform(m_controlling_camera_state_idx == 0 ? 0 : 1,
-                           m_controlling_camera_state_idx == 0 ? 1 : 0);
+        bool const success = copy_cam_transform(m_controlling_camera_state_idx == 0 ? 0 : 1,
+                                                m_controlling_camera_state_idx == 0 ? 1 : 0);
+        if (!success)
+        {
+            BT_WARN("Canceling main cam and first scene cam binding.");
+            m_bind_main_cam_and_first_scene_cam = false;
+        }
     }
 }
 
@@ -310,12 +316,12 @@ void Camera_internal::set_main_cam_follow_orbit_cam_angle_offset_euler(vec3 cons
     glm_euler_yxz(const_cast<float_t*>(offset_angles), m_orbit_cam_angle_offset_rotation);
 }
 
-void Camera_internal::copy_cam_transform(uint32_t const src_cam_idx, uint32_t const dest_cam_idx)
+bool Camera_internal::copy_cam_transform(uint32_t const src_cam_idx, uint32_t const dest_cam_idx)
 {
     if (m_camera_states.size() <= std::max(src_cam_idx, dest_cam_idx))
     {
-        BT_ERROR("Not enough camera states to copy camera transform. Canceling.");
-        return;
+        BT_WARN("Not enough camera states to copy camera transform. Canceling.");
+        return false;
     }
 
     auto const& src_cam{ m_camera_states[src_cam_idx] };
@@ -323,6 +329,8 @@ void Camera_internal::copy_cam_transform(uint32_t const src_cam_idx, uint32_t co
 
     btglm_rvec3_copy(src_cam.position.raw, dest_cam.position.raw);
     glm_vec3_copy(const_cast<float_t*>(src_cam.view_direction.raw), dest_cam.view_direction.raw);
+
+    return true;
 }
 
 bool& Camera_internal::bind_main_cam_and_first_scene_cam_handle()

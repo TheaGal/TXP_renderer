@@ -14,6 +14,7 @@
 #include "btdatecheck.h"
 #include "btlogger.h"
 #include "bttimer_UNUSED.h"
+#include "camera/camera_internal.h"
 #include "gfx_vulkan/vk_image.h"
 #include "material_organizer/material_organizer.h"
 #include "render_object/render_model.h"
@@ -204,6 +205,17 @@ void TXP::Graphics::create_joint_transforms_buffers(
 void TXP::Graphics::poll_input_events()
 {
     m_pimpl->poll_input_events();
+}
+
+void TXP::Graphics::lock_into_game_cam(Camera_internal& camera)
+{
+    // @HACK: At this point there are no camera states so force creation of one.
+    camera.set_render_view_sizes({ {
+        .width = 1,
+        .height = 1,
+    } });
+    camera.set_controlling_camera(0);
+    m_pimpl->lock_cursor_fn(true);
 }
 
 void TXP::Graphics::whole_window_single_render_view(
