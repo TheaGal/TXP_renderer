@@ -1912,6 +1912,15 @@ void Graphics::Impl::poll_input_events()
     glfwPollEvents();  // @NOTE: @THEA: this can crash from discord screen share if the width of the window is negative!!!
 }
 
+void Graphics::Impl::whole_window_single_render_view(
+    std::vector<Render_view_size>& out_rend_view_sizes)
+{
+    out_rend_view_sizes = { {
+        .width = static_cast<int32_t>(gfx.swapchain_extent.width),
+        .height = static_cast<int32_t>(gfx.swapchain_extent.height),
+    } };
+}
+
 void Graphics::Impl::build_imgui_contents(Camera_internal& camera,
                                           float_t delta_time,
                                           std::vector<Render_view_size>& out_rend_view_sizes)
@@ -2645,9 +2654,9 @@ void Graphics::Impl::blit_image(Vk_Image::Image& from_image,
     vkCmdBlitImage2(cmd, &blit_info);
 }
 
-void Graphics::Impl::copy_3d_image_to_2d_array_image(Vk_Image::Image& from_image,
-                                                     VkExtent3D extent,
-                                                     Vk_Image::Image& to_image)
+void Graphics::Impl::copy_image(Vk_Image::Image& from_image,
+                                VkExtent3D extent,
+                                Vk_Image::Image& to_image)
 {
     auto cmd{ get_current_frame().graphics_queue_command_buffer.get() };
 

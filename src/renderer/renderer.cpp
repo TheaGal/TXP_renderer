@@ -53,6 +53,7 @@ struct Renderer::Impl
 {
     Impl(entt::registry& ecs_registry,
          UI_state& ui_state,
+         bool const is_editor_mode,
          std::string const& title,
          std::string const& texture_asset_dir,
          std::string const& shader_asset_dir,
@@ -66,6 +67,7 @@ struct Renderer::Impl
          std::function<void(bool)>&& set_dev_anim_editor_view_fn)
         : ecs_registry(ecs_registry)
         , ui_state(ui_state)
+        , is_editor_mode(is_editor_mode)
         , anim_template_bank(animator_asset_dir)
         , title(title)
         , texture_asset_dir(texture_asset_dir)
@@ -91,6 +93,8 @@ struct Renderer::Impl
 
     entt::registry& ecs_registry;
     UI_state& ui_state;
+
+    bool is_editor_mode;
 
     Animator_template_bank anim_template_bank;
 
@@ -475,6 +479,7 @@ struct Renderer::Impl
 // class Renderer
 Renderer::Renderer(entt::registry& ecs_registry,
                    UI_state& ui_state,
+                   bool const is_editor_mode,
                    std::string const& title,
                    std::string const& texture_asset_dir,
                    std::string const& shader_asset_dir,
@@ -488,6 +493,7 @@ Renderer::Renderer(entt::registry& ecs_registry,
                    std::function<void(bool)>&& set_dev_anim_editor_view_fn)
     : m_pimpl(std::make_unique<Impl>(ecs_registry,
                                      ui_state,
+                                     is_editor_mode,
                                      title,
                                      texture_asset_dir,
                                      shader_asset_dir,
@@ -512,6 +518,10 @@ Renderer::Renderer(entt::registry& ecs_registry,
     set_font_directory(m_pimpl->font_asset_dir);
     set_model_directory(m_pimpl->model_asset_dir);
     set_ui_directory(m_pimpl->ui_asset_dir);
+
+    // Turn on play mode if not editor.
+    if (!m_pimpl->is_editor_mode)
+        m_pimpl->set_play_flag_fn(true);
 
     // Add self as service.
     BT_SERVICE_FINDER_ADD_SERVICE(Renderer, this);
@@ -728,9 +738,29 @@ void Renderer::render_one_frame(float_t delta_time, UI_state* ui_state)
     // Poll for input events.
     m.camera.update(delta_time);
 
-    // Build imgui for this frame.
+    // Decide LDR rendering mode.
+    enum Ldr_target
+    {
+        LDR_TARGET_SWAPCHAIN = 0,
+        LDR_TARGET_IMGUI,
+    };
+    auto const ldr_target{ !m.is_editor_mode ? LDR_TARGET_SWAPCHAIN : LDR_TARGET_IMGUI };
+
+    // Calculate render view(s).
     std::vector<Render_view_size> render_view_sizes;
-    g.build_imgui_contents(m.camera, delta_time, render_view_sizes);
+    switch (ldr_target)
+    {
+    case LDR_TARGET_SWAPCHAIN:
+        g.whole_window_single_render_view(render_view_sizes);
+        break;
+
+    case LDR_TARGET_IMGUI:
+        g.build_imgui_contents(m.camera, delta_time, render_view_sizes);  // build imgui for this frame
+        break;
+
+    default:
+        throw std::runtime_error("No valid LDR target.");
+    }
 
     bool render_view_sizes_changed = g.check_render_view_sizes_changed(render_view_sizes);
 
@@ -991,22 +1021,13 @@ void Renderer::render_one_frame(float_t delta_time, UI_state* ui_state)
 
     m.shad_postprocess->wait_until_completion();
 
-    /// Target for where to render to for LDR rendering.
-    enum Ldr_target
-    {
-        LDR_TARGET_SWAPCHAIN = 0,
-        LDR_TARGET_IMGUI,
-    };
-
-    auto ldr_target{ LDR_TARGET_IMGUI };
+    // Render to LDR target.
     switch (ldr_target)
     {
     case LDR_TARGET_SWAPCHAIN:
-        GPU_BEGIN_PROFILE_GFX("blit to swapchain");
-        // @TODO: rename to "blit_image_to_image()".
-        BT::date_deadline(2026, 9, 17);
-        // g.render_hdr_to_ldr_postprocessing(render_view_idx, render_ui, g.LDR_TARGET_IMGUI);
-        GPU_END_PROFILE_GFX("blit to swapchain");
+        GPU_BEGIN_PROFILE_GFX("copy to swapchain");
+        g.copy_main_image_to_swapchain();
+        GPU_END_PROFILE_GFX("copy to swapchain");
         break;
 
     case LDR_TARGET_IMGUI:

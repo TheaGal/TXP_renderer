@@ -206,6 +206,14 @@ void TXP::Graphics::poll_input_events()
     m_pimpl->poll_input_events();
 }
 
+void TXP::Graphics::whole_window_single_render_view(
+    std::vector<Render_view_size>& out_rend_view_sizes)
+{
+    ZoneScoped;
+
+    m_pimpl->whole_window_single_render_view(out_rend_view_sizes);
+}
+
 void TXP::Graphics::build_imgui_contents(Camera_internal& camera,
                                          float_t delta_time,
                                          std::vector<Render_view_size>& out_rend_view_sizes)
@@ -361,10 +369,10 @@ void TXP::Graphics::copy_atmospheric_scattering_lut_to_debug_slice_image()
     assert(m_pimpl->request_debug_atmospheric_scattering_slice_image_copy_next_frame);
     m_pimpl->request_debug_atmospheric_scattering_slice_image_copy_next_frame = false;
 
-    m_pimpl->copy_3d_image_to_2d_array_image(
-        m_pimpl->atmospheric_scattering_lut_image->get_image(),
-        m_pimpl->atmospheric_scattering_lut_image->get_extent(),
-        m_pimpl->debug_atmospheric_scattering_lut_image->get_image());
+    // Copy from 3D texture to 2D texture array.
+    m_pimpl->copy_image(m_pimpl->atmospheric_scattering_lut_image->get_image(),
+                        m_pimpl->atmospheric_scattering_lut_image->get_extent(),
+                        m_pimpl->debug_atmospheric_scattering_lut_image->get_image());
 
     // Transition image to imgui readable format.
     auto cmd{ m_pimpl->get_current_frame().graphics_queue_command_buffer.get() };
@@ -419,43 +427,13 @@ void TXP::Graphics::render_transparent_geometry()
     assert(false);
 }
 
-// @THEA: delete me????
-#if 0
-void TXP::Graphics::render_hdr_to_ldr_postprocessing(size_t rend_view_idx,
-                                                     bool include_ui_texture,
-                                                     Ldr_target render_target)
+void TXP::Graphics::copy_main_image_to_swapchain()
 {
-    // @TEMPORARY: this is only a blit or an image transition, but in the future have real
-    //             tonemapping.
-
-    auto& image{ include_ui_texture ? m_pimpl->ui_image
-                                    : m_pimpl->render_views[rend_view_idx].color_image };
-    // auto& image{ m_pimpl->render_views[rend_view_idx].color_image };
-
-    switch (render_target)
-    {
-    case LDR_TARGET_SWAPCHAIN:
-    {
-        auto const& swapchain_extent{ m_pimpl->gfx.swapchain_extent };
-        m_pimpl->blit_image(image->get_image(),
-                            image->get_extent(),
-                            m_pimpl->gfx.swapchain_images[m_pimpl->current_swapchain_image_idx],
-                            VkExtent3D{ .width = swapchain_extent.width,
-                                        .height = swapchain_extent.height,
-                                        .depth = 1 });
-        break;
-    }
-
-    case LDR_TARGET_IMGUI:
-    {
-        Vk_Image::Image::transition_to(
-            m_pimpl->get_current_frame().graphics_queue_command_buffer.get(),
-            { { &image->get_image(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL } });
-        break;
-    }
-    }
+    auto& main_image{ *m_pimpl->render_views.front().destination_image };
+    m_pimpl->copy_image(main_image.get_image(),
+                        main_image.get_extent(),
+                        m_pimpl->get_current_swapchain_image());
 }
-#endif // 0
 
 void TXP::Graphics::render_imgui()
 {

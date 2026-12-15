@@ -754,6 +754,9 @@ struct Graphics::Impl
     /// Polls window for input events.
     void poll_input_events();
 
+    /// Gets the whole window as one render view.
+    void whole_window_single_render_view(std::vector<Render_view_size>& out_rend_view_sizes);
+
     /// Callback for imgui draw.
     std::function<void()> imgui_build_contents_callback;
 
@@ -830,9 +833,7 @@ struct Graphics::Impl
                     Vk_Image::Image& to_image,
                     VkExtent3D to_extent);
 
-    void copy_3d_image_to_2d_array_image(Vk_Image::Image& from_image,
-                                         VkExtent3D extent,
-                                         Vk_Image::Image& to_image);
+    void copy_image(Vk_Image::Image& from_image, VkExtent3D extent, Vk_Image::Image& to_image);
 
     void render_imgui();
     void present_frame_to_screen();

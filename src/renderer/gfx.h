@@ -212,6 +212,9 @@ public:
     /// Polls for input events.
     void poll_input_events();
 
+    /// Gets the whole window as one render view.
+    void whole_window_single_render_view(std::vector<Render_view_size>& out_rend_view_sizes);
+
     /// Builds one imgui frame using a callback and readies the frame for rendering.
     void build_imgui_contents(Camera_internal& camera,
                               float_t delta_time,
@@ -315,11 +318,8 @@ public:
     /// .
     void render_transparent_geometry();
 
-    // @THEA: @TODO: @NOCHECKIN: do what you need to for this!!!!
-    // /// .
-    // void render_hdr_to_ldr_postprocessing(size_t rend_view_idx,
-    //                                       bool include_ui_texture,
-    //                                       Ldr_target render_target);
+    /// Copies the postprocessed image to the acquired swapchain image.
+    void copy_main_image_to_swapchain();
 
     /// Renders collected immediate-mode GUI commands to LDR present surface.
     void render_imgui();
