@@ -35,6 +35,8 @@ struct Renderer_settings
     bool has_border{ true };
     bool is_fullscreen{ false };
 
+    bool show_performance_monitor{ true };
+
     std::vector<std::string> open_scene_view_ids{ "0" };
 
     /// Camera orientations.

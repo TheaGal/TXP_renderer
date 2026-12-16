@@ -235,6 +235,13 @@ void TXP::Graphics::build_imgui_contents(Camera_internal& camera,
     m_pimpl->build_imgui_contents(camera, delta_time, out_rend_view_sizes);
 }
 
+void TXP::Graphics::build_imgui_contents_perf_monitor()
+{
+    ZoneScoped;
+
+    m_pimpl->build_imgui_contents_perf_monitor();
+}
+
 bool TXP::Graphics::check_render_view_sizes_changed(
     std::vector<Render_view_size> const& rend_view_sizes) const
 {

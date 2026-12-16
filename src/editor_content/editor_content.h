@@ -60,5 +60,8 @@ void build_content(bool const load_cam_orient_settings,
                    float_t delta_time,
                    std::vector<Render_view_size>& out_rend_view_sizes);
 
+/// Builds ImGui content of just performance monitor for the frame.
+void build_content_perf_monitor(Information_hook_struct const& info_hook_struct);
+
 }  // namespace editor_content
 }  // namespace TXP

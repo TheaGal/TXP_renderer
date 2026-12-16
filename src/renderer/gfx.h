@@ -223,6 +223,9 @@ public:
                               float_t delta_time,
                               std::vector<Render_view_size>& out_rend_view_sizes);
 
+    /// Builds one imgui frame for just perf monitor and readies the frame for rendering.
+    void build_imgui_contents_perf_monitor();
+
     /// Checks whether the render view sizes has changed from currently applied ones.
     bool check_render_view_sizes_changed(
         std::vector<Render_view_size> const& rend_view_sizes) const;

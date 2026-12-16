@@ -1963,6 +1963,19 @@ void Graphics::Impl::build_imgui_contents(Camera_internal& camera,
     ImGui::Render();
 }
 
+void Graphics::Impl::build_imgui_contents_perf_monitor()
+{
+    ImGui_ImplVulkan_NewFrame();
+    ImGui_ImplGlfw_NewFrame();
+    ImGui::NewFrame();
+    ImGuizmo::BeginFrame();
+
+    editor_content::build_content_perf_monitor(info_hook_struct);
+
+    // Convert to render instructions.
+    ImGui::Render();
+}
+
 bool Graphics::Impl::check_render_view_sizes_changed(
     std::vector<Render_view_size> const& rend_view_sizes) const
 {

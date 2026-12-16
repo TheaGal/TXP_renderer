@@ -598,12 +598,36 @@ void imgui_render_console_window()
 }
 
 /// .
-void imgui_performance_timers(Information_hook_struct const& info_hook_struct)
+void imgui_performance_timers(Information_hook_struct const& info_hook_struct,
+                              bool const as_overlay)
 {
     float_t latest_perf_time_gpu_sample;
 
-    ImGui::SetNextWindowSize(ImVec2(300, 300), ImGuiCond_FirstUseEver);
-    if (ImGui::Begin("Performance timers"))
+    if (!as_overlay)
+    {
+        ImGui::SetNextWindowSize(ImVec2(300, 300), ImGuiCond_FirstUseEver);
+    }
+    else
+    {
+        constexpr float_t k_padding{ 10 };
+        auto const& mv{ *ImGui::GetMainViewport() };
+
+        ImVec2 const window_pos{ mv.WorkPos.x + mv.WorkSize.x - k_padding,
+                                 mv.WorkPos.y + k_padding };
+
+        ImGui::SetNextWindowPos(window_pos, ImGuiCond_Always, ImVec2(1, 0));
+        ImGui::SetNextWindowViewport(mv.ID);
+        ImGui::SetNextWindowBgAlpha(0.75f);
+    }
+
+    if (ImGui::Begin(!as_overlay ? "Performance timers" : "##perf_timers_as_overlay_window",
+                     nullptr,
+                     as_overlay
+                         ? (ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove |
+                            ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+                            ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoNav |
+                            ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs)
+                         : 0))
     {
         for (uint32_t i = 0; i < NUM_PERF_TIME_TYPES; i++)
         {
@@ -1037,7 +1061,7 @@ void editor_content::build_content(bool const load_cam_orient_settings,
                                   out_rend_view_sizes);
 
     imgui_render_console_window();
-    imgui_performance_timers(info_hook_struct);
+    imgui_performance_timers(info_hook_struct, false);
 
     if (s_editor_mode == EDITOR_MODE_ANIM_FRAME_ACTION)
         anim_frame_action_editor_content(false, s_disable_mode_switch_flag, delta_time);
@@ -1048,6 +1072,11 @@ void editor_content::build_content(bool const load_cam_orient_settings,
     imgui_debug_printable_info_data();
     imgui_render_graph_resources_window_content(render_view_image_content);
     imgui_demo_window_content(input_handler);
+}
+
+void editor_content::build_content_perf_monitor(Information_hook_struct const& info_hook_struct)
+{
+    imgui_performance_timers(info_hook_struct, true);
 }
 
 }  // namespace TXP

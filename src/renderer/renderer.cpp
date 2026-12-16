@@ -758,6 +758,10 @@ void Renderer::render_one_frame(float_t delta_time, UI_state* ui_state)
     {
     case LDR_TARGET_SWAPCHAIN:
         g.whole_window_single_render_view(render_view_sizes);
+
+        if (m.settings.show_performance_monitor)
+            g.build_imgui_contents_perf_monitor();
+
         break;
 
     case LDR_TARGET_IMGUI:
@@ -1034,6 +1038,13 @@ void Renderer::render_one_frame(float_t delta_time, UI_state* ui_state)
         GPU_BEGIN_PROFILE_GFX("copy to swapchain");
         g.copy_main_image_to_swapchain();
         GPU_END_PROFILE_GFX("copy to swapchain");
+
+        if (m.settings.show_performance_monitor)
+        {
+            GPU_BEGIN_PROFILE_GFX("imgui");
+            g.render_imgui();
+            GPU_END_PROFILE_GFX("imgui");
+        }
         break;
 
     case LDR_TARGET_IMGUI:

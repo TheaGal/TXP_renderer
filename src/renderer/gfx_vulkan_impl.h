@@ -764,6 +764,8 @@ struct Graphics::Impl
                               float_t delta_time,
                               std::vector<Render_view_size>& out_rend_view_sizes);
 
+    void build_imgui_contents_perf_monitor();  // for just perf monitor
+
     /// Checks whether render view sizes are different from the ones currently applied.
     bool check_render_view_sizes_changed(
         std::vector<Render_view_size> const& rend_view_sizes) const;
