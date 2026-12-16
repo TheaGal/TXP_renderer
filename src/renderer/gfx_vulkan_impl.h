@@ -442,6 +442,7 @@ struct Graphics::Impl
     Vk_Image::Image& get_current_swapchain_image();
     VkImageView get_current_swapchain_image_view();
     VkSemaphore get_current_swapchain_submit_semaphore();
+    VkExtent2D get_swapchain_extent();
 
     /// Holds per-renderview data (that is not also per-frame).
     struct Render_view_data
@@ -833,7 +834,8 @@ struct Graphics::Impl
     void blit_image(Vk_Image::Image& from_image,
                     VkExtent3D from_extent,
                     Vk_Image::Image& to_image,
-                    VkExtent3D to_extent);
+                    VkExtent3D to_extent,
+                    bool const use_linear_filter);
 
     void copy_image(Vk_Image::Image& from_image, VkExtent3D extent, Vk_Image::Image& to_image);
 

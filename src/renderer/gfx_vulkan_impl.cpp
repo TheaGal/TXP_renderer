@@ -423,6 +423,11 @@ VkSemaphore Graphics::Impl::get_current_swapchain_submit_semaphore()
     return gfx.swapchain_submit_semaphores[current_swapchain_image_idx];
 }
 
+VkExtent2D Graphics::Impl::get_swapchain_extent()
+{
+    return gfx.swapchain_extent;
+}
+
 void Graphics::Impl::create_debug_atmospheric_scattering_lut_texture_descriptors()
 {
     VkResult err;
@@ -1915,10 +1920,19 @@ void Graphics::Impl::poll_input_events()
 void Graphics::Impl::whole_window_single_render_view(
     std::vector<Render_view_size>& out_rend_view_sizes)
 {
-    out_rend_view_sizes = { {
-        .width = static_cast<int32_t>(gfx.swapchain_extent.width),
-        .height = static_cast<int32_t>(gfx.swapchain_extent.height),
-    } };
+    if (out_rend_view_sizes.size() < 1)
+        out_rend_view_sizes.resize(1);
+
+    constexpr bool k_use_retina_dpi{ false };
+    if constexpr (k_use_retina_dpi)
+    {
+        out_rend_view_sizes[0].width = gfx.swapchain_extent.width;
+        out_rend_view_sizes[0].height = gfx.swapchain_extent.height;
+    }
+    else
+    {
+        glfwGetWindowSize(window, &out_rend_view_sizes[0].width, &out_rend_view_sizes[0].height);
+    }
 }
 
 void Graphics::Impl::build_imgui_contents(Camera_internal& camera,
@@ -2602,7 +2616,8 @@ void Graphics::Impl::end_rendering()
 void Graphics::Impl::blit_image(Vk_Image::Image& from_image,
                                 VkExtent3D from_extent,
                                 Vk_Image::Image& to_image,
-                                VkExtent3D to_extent)
+                                VkExtent3D to_extent,
+                                bool const use_linear_filter)
 {
     auto cmd{ get_current_frame().graphics_queue_command_buffer.get() };
 
@@ -2661,7 +2676,7 @@ void Graphics::Impl::blit_image(Vk_Image::Image& from_image,
         .dstImageLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
         .regionCount = 1,
         .pRegions = &blit_region,
-        .filter = VK_FILTER_NEAREST,
+        .filter = (use_linear_filter ? VK_FILTER_LINEAR : VK_FILTER_NEAREST),
     };
 
     vkCmdBlitImage2(cmd, &blit_info);

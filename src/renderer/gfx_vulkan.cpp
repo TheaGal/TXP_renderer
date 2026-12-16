@@ -448,10 +448,25 @@ void TXP::Graphics::render_transparent_geometry()
 
 void TXP::Graphics::copy_main_image_to_swapchain()
 {
+    constexpr bool k_use_retina_dpi{ false };
+
     auto& main_image{ *m_pimpl->render_views.front().destination_image };
-    m_pimpl->copy_image(main_image.get_image(),
-                        main_image.get_extent(),
-                        m_pimpl->get_current_swapchain_image());
+
+    if constexpr (k_use_retina_dpi)
+    {
+        m_pimpl->copy_image(main_image.get_image(),
+                            main_image.get_extent(),
+                            m_pimpl->get_current_swapchain_image());
+    }
+    else
+    {
+        auto const swapchain_extent{ m_pimpl->get_swapchain_extent() };
+        m_pimpl->blit_image(main_image.get_image(),
+                            main_image.get_extent(),
+                            m_pimpl->get_current_swapchain_image(),
+                            VkExtent3D{ swapchain_extent.width, swapchain_extent.height, 1 },
+                            true);
+    }
 }
 
 void TXP::Graphics::render_imgui()
