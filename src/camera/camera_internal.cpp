@@ -61,7 +61,7 @@ void Camera_internal::set_render_view_sizes(std::vector<Render_view_size> const&
 
 void Camera_internal::set_controlling_camera(size_t camera_idx)
 {
-    assert(camera_idx < m_camera_states.size());
+    assert(camera_idx < m_camera_states.size() || camera_idx == k_controlling_camera_state_none);
     m_controlling_camera_state_idx = camera_idx;
     m_ignore_mouse_delta_frames = 1;
 }
