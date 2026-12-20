@@ -26,25 +26,25 @@ half3 uncharted_2_tonemap(half3 color)
                  - E / F);
 }
 
-half4 tonemap(half4 color, float exposure, float gamma)
+half3 tonemap(half3 color, float exposure, float gamma)
 {
-    half3 outcol = uncharted_2_tonemap(half3(color.rgb * exposure));
+    half3 outcol = uncharted_2_tonemap(half3(color * exposure));
     outcol = half3(outcol * (1.0 / uncharted_2_tonemap(half3(11.2))));
-    return half4(pow(outcol, half3(1.0f / gamma)), color.a);
+    return pow(outcol, half3(1.0f / gamma));
 }
 
-half4 srgb_to_linear(half4 srgb_in)
+half3 srgb_to_linear(half3 srgb_in)
 {
 #ifdef MANUAL_SRGB
   #ifdef SRGB_FAST_APPROXIMATION
-    float3 lin_out = pow(srgb_in.xyz, float3(2.2));
+    float3 lin_out = pow(srgb_in, float3(2.2));
   #else // SRGB_FAST_APPROXIMATION
-    float3 bLess = step(float3(0.04045), srgb_in.xyz);
-    float3 lin_out = lerp(srgb_in.xyz / float3(12.92),
-                          pow((srgb_in.xyz + float3(0.055)) / float3(1.055), float3(2.4)),
+    float3 bLess = step(float3(0.04045), srgb_in);
+    float3 lin_out = lerp(srgb_in / float3(12.92),
+                          pow((srgb_in + float3(0.055)) / float3(1.055), float3(2.4)),
                           bLess);
   #endif // SRGB_FAST_APPROXIMATION
-    return half4(half3(lin_out), srgb_in.w);
+    return half3(lin_out);
 #else // MANUAL_SRGB
     return srgb_in;
 #endif // MANUAL_SRGB
@@ -138,9 +138,8 @@ void compute_main(uniform uint32_t do_full_postprocess,
     if (thread_idx.x < color_image_w && thread_idx.y < color_image_h)
     {
         // Tonemap HDR image.
-        half4 raw_color = color_image.Load(thread_idx);
-        half3 color = srgb_to_linear(tonemap(raw_color, exposure, gamma)).rgb;
-        color = clamp(color, half3(0), half3(1));
+        half3 color = color_image.Load(thread_idx).rgb;
+        color = clamp(tonemap(color, exposure, gamma), half3(0), half3(1));
 
         // Vignette.
         if (bool(do_full_postprocess))

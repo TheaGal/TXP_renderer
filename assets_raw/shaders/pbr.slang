@@ -504,8 +504,8 @@ float3 simple_lit_lighting(VS_output input, float4 base_color)
     float3 L = calc_directional_light_dir(input.light_data.directional_light);
     float3 diffuse = max(dot(N, L) * 0.5 + 0.5, 0);
 
-    constexpr float base_lightness = 0.125;
-    float3 kinda_gooch_diffuse = (diffuse * (1.0 - base_lightness) + base_lightness);
+    constexpr float base_lightness = 0.01;
+    float3 kinda_gooch_diffuse = (diffuse + base_lightness);
 
     return (kinda_gooch_diffuse * base_color.rgb);
 }
