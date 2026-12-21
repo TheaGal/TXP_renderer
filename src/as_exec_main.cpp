@@ -82,6 +82,7 @@ int32_t main()
 
     TXP::Renderer r{ ecs_registry,
                      ui_state,
+                     true,
                      "My renderer test!",
                      "assets/textures/",
                      "assets/shaders/",

@@ -4,15 +4,13 @@
 #include "shader_postprocess.h"
 // clang-format on
 
-#include "btlogger.h"
+#include "camera/camera_internal.h"
 #include "renderer/gfx_vulkan/vk_image.h"
 #include "renderer/gfx_vulkan_impl.h"
-#include "shader/shader_support.h"
-#include "shader_creation/shader_creation.h"
+#include "shader/graphics_pipeline_config.h"
 #include "vulkan/vulkan_core.h"
 
 #include <memory>
-#include <stdexcept>
 #include <tracy/Tracy.hpp>
 #include <unordered_map>
 #include <vector>
@@ -29,6 +27,8 @@ struct Shader_postprocess_push_constants
     uint32_t do_full_postprocess;
     float_t exposure;
     float_t gamma;
+    float_t cam_z_far;
+    mat4 inv_cam_proj;
 };
 
 // struct Shader_postprocess::Impl
@@ -38,13 +38,6 @@ struct Shader_postprocess::Impl
         : g(graphics)
         , device(g.gfx.device)
     {
-        Shader_Support::fetch_compute_shader_info(k_name,
-                                                  compute_entry_point_name,
-                                                  thread_grp_sizes.width,
-                                                  thread_grp_sizes.height,
-                                                  thread_grp_sizes.depth);
-
-
         // @TODO: for vv below vv pull out the `build_Descriptor_layout()` and
         //        `load_shader_module()` functions.
         // @AMEND: @THEA: what does this todo mean above?
@@ -58,7 +51,9 @@ struct Shader_postprocess::Impl
                 { 0, { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE } },
                 { 1, { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE } },
                 { 2, { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE } },
-                { 3, { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE } },
+                { 3, { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE } },
+                { 4, { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE } },
+                { 5, { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE } },
             },
             VK_SHADER_STAGE_COMPUTE_BIT,
             0);
@@ -69,65 +64,15 @@ struct Shader_postprocess::Impl
         ////////////////////////////////////////////////////////////////////////////////////////////
         // Pipeline.
 
-        VkResult err;
-
-        // Create pipeline layout.
-        VkPushConstantRange push_constant_range{ .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
-                                                 .size =
-                                                     sizeof(Shader_postprocess_push_constants) };
-        VkPipelineLayoutCreateInfo pipeline_layout_info{
-            .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-            .pNext = nullptr,
-            .setLayoutCount = 1,
-            .pSetLayouts = &shader_pipeline.descriptor_layout,
-            .pushConstantRangeCount = 1,
-            .pPushConstantRanges = &push_constant_range,
-        };
-
-        err = vkCreatePipelineLayout(device,
-                                     &pipeline_layout_info,
-                                     nullptr,
-                                     &shader_pipeline.pipeline_layout);
-        if (err)
-            throw std::runtime_error("Failed to create pipeline layout.");
-
         // Create pipeline.
-        VkShaderModule shader_module{ g.load_shader_module(
-            Shader_Creation::get_shader_module_path(k_name)) };
+        auto pipeline_config =
+            make_compute_pipeline_config(sizeof(Shader_postprocess_push_constants),
+                                         {
+                                             shader_pipeline.descriptor_layout,
+                                         });
 
-        VkPipelineShaderStageCreateInfo stage_info{
-            .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-            .pNext = nullptr,
-            .stage = VK_SHADER_STAGE_COMPUTE_BIT,
-            .module = shader_module,
-            .pName = compute_entry_point_name.c_str(),
-            // .pSpecializationInfo = nullptr,  // @RESEARCH: research this if you want!
-        };
-
-        VkComputePipelineCreateInfo compute_pipeline_info{
-            .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
-            .pNext = nullptr,
-            .stage = stage_info,
-            .layout = shader_pipeline.pipeline_layout,
-        };
-
-        err = vkCreateComputePipelines(device,
-                                       VK_NULL_HANDLE,
-                                       1,
-                                       &compute_pipeline_info,
-                                       nullptr,
-                                       &shader_pipeline.pipeline);
-        if (err)
-            throw std::runtime_error("Failed to create compute pipeline.");
-
-        // Cleanup.
-        vkDestroyShaderModule(device, shader_module, nullptr);
-    }
-
-    ~Impl()
-    {
-        vkDestroyPipelineLayout(device, shader_pipeline.pipeline_layout, nullptr);
-        vkDestroyPipeline(device, shader_pipeline.pipeline, nullptr);
+        std::tie(shader_pipeline.pipeline_layout, shader_pipeline.pipeline) =
+            build_compute_pipeline(k_name, &g, std::move(pipeline_config), thread_grp_sizes);
     }
 
     void build_descriptors()
@@ -151,13 +96,15 @@ struct Shader_postprocess::Impl
         {
             // Create map entry.
             std::vector<Vk_Image::Image*> descriptor_set_images;
-            descriptor_set_images.reserve(render_view_idx == 0 ? 4 : 2);
-            descriptor_set_images.emplace_back(&render_view.color_image.get_image());
-            descriptor_set_images.emplace_back(&render_view.destination_image.get_image());
+            descriptor_set_images.reserve(render_view_idx == 0 ? 6 : 3);
+            descriptor_set_images.emplace_back(&render_view.color_image->get_image());
+            descriptor_set_images.emplace_back(&render_view.depth_image->get_image());
+            descriptor_set_images.emplace_back(&render_view.destination_image->get_image());
             if (render_view_idx == 0)
             {
-                descriptor_set_images.emplace_back(&g.clouds_image.get_image());
-                descriptor_set_images.emplace_back(&g.ui_image.get_image());
+                descriptor_set_images.emplace_back(&g.clouds_image->get_image());
+                descriptor_set_images.emplace_back(&g.volumetric_fog_propagated_image->get_image());
+                descriptor_set_images.emplace_back(&g.ui_image->get_image());
             }
 
             sp.per_render_view_data_map[&render_view] = {
@@ -176,10 +123,13 @@ struct Shader_postprocess::Impl
             VkDescriptorSet dest_descriptor_set{ sp.allocated_descriptor_sets[render_view_idx] };
 
             std::vector<std::pair<VkImageView, VkDescriptorType>> const image_views_w_desc_type{
-                { render_view.color_image.get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
-                { g.clouds_image.get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
-                { g.ui_image.get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
-                { render_view.destination_image.get_image_view(), VK_DESCRIPTOR_TYPE_STORAGE_IMAGE },
+                { render_view.color_image->get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
+                { render_view.depth_image->get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
+                { g.clouds_image->get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
+                { g.volumetric_fog_propagated_image->get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
+                { g.ui_image->get_image_view(), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE },
+                { render_view.destination_image->get_image_view(),
+                  VK_DESCRIPTOR_TYPE_STORAGE_IMAGE },
             };
 
             std::vector<VkDescriptorImageInfo> desc_image_infos;
@@ -213,7 +163,7 @@ struct Shader_postprocess::Impl
                                    nullptr);
 
             // Destination image entry.
-            sp.destination_images.emplace_back(&render_view.destination_image.get_image());
+            sp.destination_images.emplace_back(&render_view.destination_image->get_image());
 
             render_view_idx++;
         }
@@ -226,7 +176,6 @@ struct Shader_postprocess::Impl
     TXP::Graphics::Impl& g;
     VkDevice device;
 
-    std::string compute_entry_point_name;
     VkExtent3D thread_grp_sizes;
 
     /// Shader pipeline info for this shader.
@@ -264,7 +213,9 @@ void Shader_postprocess::signal_render_view_sizes_changed()
     m_pimpl->shader_pipeline.is_descriptor_set_valid = false;
 }
 
-void Shader_postprocess::compute(bool do_full_postprocess, void* render_view_param)
+void Shader_postprocess::compute(bool do_full_postprocess,
+                                 Camera_internal const& camera,
+                                 void* render_view_param)
 {
     ZoneScoped;
 
@@ -305,11 +256,19 @@ void Shader_postprocess::compute(bool do_full_postprocess, void* render_view_par
         1, &p.shader_pipeline.allocated_descriptor_sets[prv_data.descriptor_set_idx],
         0, nullptr);
 
+    vec2 cam_znear_zfar;
+    camera.get_main_cam_znear_zfar(cam_znear_zfar);
+
     Shader_postprocess_push_constants push_consts{
         .do_full_postprocess = do_full_postprocess,
-        .exposure = 10.0f,
+        .exposure = 5.0f,  // @HARDCODE
         .gamma = 2.2f,
+        .cam_z_far = cam_znear_zfar[1],
     };
+    glm_mat4_inv(
+        const_cast<vec4*>(camera.get_calcd_cam_matrices()[render_view.render_view_idx].projection),
+        push_consts.inv_cam_proj);
+
     vkCmdPushConstants(cmd,
                        p.shader_pipeline.pipeline_layout,
                        VK_SHADER_STAGE_COMPUTE_BIT,
@@ -318,19 +277,7 @@ void Shader_postprocess::compute(bool do_full_postprocess, void* render_view_par
                        &push_consts);
 
     // Run.
-    // @TODO: move this into a real function.
-    static auto const k_cmd_dispatch_fn =
-        [](VkCommandBuffer cmd, VkExtent3D dispatch_thread_sizes, VkExtent3D thread_group_sizes) {
-            vkCmdDispatch(cmd,
-                          (dispatch_thread_sizes.width + thread_group_sizes.width - 1) /
-                              thread_group_sizes.width,
-                          (dispatch_thread_sizes.height + thread_group_sizes.height - 1) /
-                              thread_group_sizes.height,
-                          (dispatch_thread_sizes.depth + thread_group_sizes.depth - 1) /
-                              thread_group_sizes.depth);
-        };
-
-    k_cmd_dispatch_fn(cmd, render_view.color_image.get_extent(), p.thread_grp_sizes);
+    cmd_compute_dispatch(cmd, render_view.color_image->get_extent(), p.thread_grp_sizes);
 }
 
 void Shader_postprocess::wait_until_completion()

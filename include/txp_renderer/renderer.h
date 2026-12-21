@@ -35,6 +35,8 @@ struct Renderer_settings
     bool has_border{ true };
     bool is_fullscreen{ false };
 
+    bool show_performance_monitor{ true };
+
     std::vector<std::string> open_scene_view_ids{ "0" };
 
     /// Camera orientations.
@@ -57,6 +59,7 @@ class Renderer
 public:
     Renderer(entt::registry& ecs_registry,
              UI_state& ui_state,
+             bool const is_editor_mode,
              std::string const& title,
              std::string const& texture_asset_dir,
              std::string const& shader_asset_dir,

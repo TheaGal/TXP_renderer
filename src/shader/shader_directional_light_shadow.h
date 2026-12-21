@@ -42,7 +42,7 @@ public:
               std::vector<Render_object_model_mesh_reference> const& model_mesh_ref_list,
               Render_layer const render_layer_mask);
 
-    void wait_until_completion();
+    void transition_result_to_gfx_shader_read();
 
 private:
     struct Impl;

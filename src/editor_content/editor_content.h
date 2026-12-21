@@ -32,6 +32,9 @@ struct Render_view_image_content  // @TODO: get this renamed
 #if TXP_GFX_BACKEND_VULKAN
     std::vector<VkDescriptorSet> content_image_descriptors;
     VkDescriptorSet shadow_atlas_image_descriptor;
+
+    bool& request_debug_atmospheric_scattering_slice_image_copy_next_frame;
+    std::vector<VkDescriptorSet> debug_atmospheric_scattering_lut_image_slice_descriptors;
 #endif // TXP_GFX_BACKEND_VULKAN
 };
 
@@ -56,6 +59,9 @@ void build_content(bool const load_cam_orient_settings,
                    Information_hook_struct const& info_hook_struct,
                    float_t delta_time,
                    std::vector<Render_view_size>& out_rend_view_sizes);
+
+/// Builds ImGui content of just performance monitor for the frame.
+void build_content_perf_monitor(Information_hook_struct const& info_hook_struct);
 
 }  // namespace editor_content
 }  // namespace TXP

@@ -164,6 +164,8 @@ set(ASSET_DIR_FILES
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/__debug_color_grad_line.shadrefl
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/__debug_color_wireframe.shader
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/__debug_color_wireframe.shadrefl
+    ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/atmospheric_scattering.shader
+    ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/atmospheric_scattering.shadrefl
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/basic_diffuse.shader
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/basic_diffuse.shadrefl
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/clouds.shader
@@ -182,6 +184,10 @@ set(ASSET_DIR_FILES
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/skinned_model.shadrefl
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/sprite.shader
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/sprite.shadrefl
+    ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/volumetric_fog_per_depth_slice.shader
+    ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/volumetric_fog_per_depth_slice.shadrefl
+    ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/volumetric_fog_propagation.shader
+    ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/volumetric_fog_propagation.shadrefl
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/textures/default_tex.ktx2
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/textures/tiles084_normal.ktx2
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/textures/tiles084_physdesc.ktx2
@@ -285,6 +291,10 @@ set(MAIN_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/renderer/gfx_vulkan_impl.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/renderer/renderer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/renderer/types.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/graphics_pipeline_config.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/graphics_pipeline_config.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/shader_atmospheric_scattering.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/shader_atmospheric_scattering_vulkan.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/shader_basic_diffuse.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/shader_basic_diffuse_vulkan.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/shader_clouds.h
@@ -307,6 +317,10 @@ set(MAIN_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/shader_sprite_vulkan.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/shader_support.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/shader_support.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/shader_volumetric_fog_per_depth_slice.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/shader_volumetric_fog_per_depth_slice_vulkan.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/shader_volumetric_fog_propagation.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/shader/shader_volumetric_fog_propagation_vulkan.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/shader_creation/reflection_structs.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/shader_creation/shader_creation.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/shader_creation/shader_creation.h

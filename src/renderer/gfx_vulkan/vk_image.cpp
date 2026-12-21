@@ -1,4 +1,3 @@
-#include "btdatecheck.h"
 #if TXP_GFX_BACKEND_VULKAN
 
 #include "vk_image.h"
@@ -9,10 +8,13 @@
 // clang-format on
 
 #include "../gfx_vulkan_impl.h" // for Graphics::Impl::Command_buffer  @TODO: make its own file
+#include "btdatecheck.h"
 #include "btlogger.h"
 #include "vk_structs.h"
 
-#include <iostream>
+#include <cmath>
+#include <cstdint>
+#include <list>
 #include <stdexcept>
 #include <vector>
 
@@ -85,6 +87,11 @@ VkImageLayout Image::get_layout()
 
 
 /// class Allocated_image
+namespace
+{
+static std::list<Allocated_image> s_created_images;  // need to preserve reference stability
+}
+
 /*static*/ void Allocated_image::set_vk_props(VkPhysicalDevice physical_device,
                                               VkDevice device,
                                               VmaAllocator allocator)
@@ -92,29 +99,104 @@ VkImageLayout Image::get_layout()
     s_physical_device = physical_device;
     s_device = device;
     s_allocator = allocator;
+    assert(s_created_images.empty());
+    s_created_images.clear();
 }
 
-/*static*/ Allocated_image Allocated_image::create_image_2d(VkFormat format,
-                                                            VkExtent2D extent,
-                                                            VkImageUsageFlags usage_flags)
+/*static*/ void Allocated_image::set_render_view_sizes(
+    std::vector<Render_view_size> const& render_view_sizes)
+{
+    s_render_view_sizes.resize(render_view_sizes.size());
+
+    for (uint32_t i = 0; i < render_view_sizes.size(); i++)
+    {
+        if (render_view_sizes[i].width <= 0 || render_view_sizes[i].height <= 0)
+        {
+            throw std::runtime_error("Render view size must be >=1");
+        }
+
+        s_render_view_sizes[i].width = render_view_sizes[i].width;
+        s_render_view_sizes[i].height = render_view_sizes[i].height;
+        s_render_view_sizes[i].depth = 1;
+    }
+}
+
+/*static*/ void Allocated_image::update_render_view_size_based_images(size_t const render_view_idx)
+{
+    // @THEA: why do you need this mem test??!? iterating over the std::list is only for when we're
+    //        recreating the swapchain or tearing down!!
+#define VK_IMAGE_DO_STD_LIST_MEM_ADDR_DIFF_TEST 0
+#if VK_IMAGE_DO_STD_LIST_MEM_ADDR_DIFF_TEST
+    bool first{ true };
+    uintptr_t prev_memaddr;  // @DEBUG: get std::list mem jumping stats
+#endif // VK_IMAGE_DO_STD_LIST_MEM_ADDR_DIFF_TEST
+
+    // Find render view size dependant images for render view.
+    for (auto& image : s_created_images)
+    {
+    #if VK_IMAGE_DO_STD_LIST_MEM_ADDR_DIFF_TEST
+        // Mem jump stats.
+        auto const cur_memaddr{ reinterpret_cast<uintptr_t>(&image) };
+        if (!first)
+        {
+            uintptr_t const addr_diff{ cur_memaddr > prev_memaddr ? cur_memaddr - prev_memaddr
+                                                                  : prev_memaddr - cur_memaddr };
+            BT_INFOF("std::list memaddr diff (sizeof(Allocated_image) = %lu) : %" PRIuPTR,
+                     sizeof(Allocated_image),
+                     addr_diff);
+        }
+        prev_memaddr = cur_memaddr;
+        first = false;
+    #endif // VK_IMAGE_DO_STD_LIST_MEM_ADDR_DIFF_TEST
+
+        // Rebuild.
+        if (image.m_params.input_extent.rel_to_size_of_rend_view_idx == render_view_idx)
+        {
+            image.teardown_image();
+            image.setup_image();
+        }
+    }
+}
+
+/*static*/ void Allocated_image::teardown_render_view_size_based_images(
+    size_t const render_view_idx)
+{
+    // Find render view size dependant images for render view.
+    for (auto& image : s_created_images)
+    {
+        // Teardown
+        if (image.m_params.input_extent.rel_to_size_of_rend_view_idx == render_view_idx)
+            image.teardown_image();
+    }
+}
+
+/*static*/ Allocated_image* Allocated_image::create_image_2d(VkFormat format,
+                                                             Image_extent_2d extent,
+                                                             VkImageUsageFlags usage_flags)
 {
     if ((usage_flags & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0)
         throw std::runtime_error("Usage flags has depth stencil attachment.");
 
-    return create_image(VK_IMAGE_TYPE_2D,
-                        VK_IMAGE_VIEW_TYPE_2D,
-                        format,
-                        VkExtent3D{ extent.width, extent.height, 1 },
-                        1,
-                        1,
-                        VK_SAMPLE_COUNT_1_BIT,
-                        VK_IMAGE_TILING_OPTIMAL,
-                        usage_flags,
-                        VK_IMAGE_ASPECT_COLOR_BIT,
-                        VK_IMAGE_ASPECT_COLOR_BIT);
+    return &create_image({
+        .image_type = VK_IMAGE_TYPE_2D,
+        .image_view_type = VK_IMAGE_VIEW_TYPE_2D,
+        .format = format,
+        .input_extent =
+            Image_extent_3d{ .width = extent.width,
+                             .height = extent.height,
+                             .depth = 1,
+                             .rel_to_size_of_rend_view_idx = extent.rel_to_size_of_rend_view_idx },
+        .mip_levels = 1,
+        .array_layers = 1,
+        .msaa_samples = VK_SAMPLE_COUNT_1_BIT,
+        .tiling = VK_IMAGE_TILING_OPTIMAL,
+        .usage_flags = usage_flags,
+        .image_aspect_flags = VK_IMAGE_ASPECT_COLOR_BIT,
+        .image_view_aspect_flags = VK_IMAGE_ASPECT_COLOR_BIT,
+    });
 }
 
-/*static*/ Allocated_image Allocated_image::create_image_depth_buffer(VkExtent2D extent)
+/*static*/ Allocated_image* Allocated_image::create_image_depth_buffer(Image_extent_2d extent)
 {   // Query what depth format is supported -- at least one of below is required to be supported.
     static std::vector<VkFormat> s_format_list{ VK_FORMAT_D32_SFLOAT_S8_UINT,  // Prefer SFLOAT.
                                                 VK_FORMAT_D24_UNORM_S8_UINT }; // Fixed-point is okay too ig ¯\_(ツ)_/¯
@@ -141,144 +223,83 @@ VkImageLayout Image::get_layout()
     }
 
     // Create actual image.
-    return create_image(VK_IMAGE_TYPE_2D,
-                        VK_IMAGE_VIEW_TYPE_2D,
-                        depth_format,
-                        VkExtent3D{ extent.width, extent.height, 1 },
-                        1,
-                        1,
-                        VK_SAMPLE_COUNT_1_BIT,
-                        VK_IMAGE_TILING_OPTIMAL,
-                        VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
-                            VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
-                        VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT,
-                        VK_IMAGE_ASPECT_DEPTH_BIT);
+    return &create_image({
+        .image_type = VK_IMAGE_TYPE_2D,
+        .image_view_type = VK_IMAGE_VIEW_TYPE_2D,
+        .format = depth_format,
+        .input_extent =
+            Image_extent_3d{ .width = extent.width,
+                             .height = extent.height,
+                             .depth = 1,
+                             .rel_to_size_of_rend_view_idx = extent.rel_to_size_of_rend_view_idx },
+        .mip_levels = 1,
+        .array_layers = 1,
+        .msaa_samples = VK_SAMPLE_COUNT_1_BIT,
+        .tiling = VK_IMAGE_TILING_OPTIMAL,
+        .usage_flags = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+                       VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+        .image_aspect_flags = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT,
+        .image_view_aspect_flags = VK_IMAGE_ASPECT_DEPTH_BIT,
+    });
 }
 
-/*static*/ Allocated_image Allocated_image::create_image_3d(VkFormat format,
-                                                            VkExtent3D extent,
-                                                            VkImageUsageFlags usage_flags)
+/*static*/ Allocated_image* Allocated_image::create_image_2d_array(VkFormat format,
+                                                                   Image_extent_2d extent,
+                                                                   uint32_t array_layers,
+                                                                   VkImageUsageFlags usage_flags)
 {
     if ((usage_flags & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0)
         throw std::runtime_error("Usage flags has depth stencil attachment.");
 
-    return create_image(VK_IMAGE_TYPE_3D,
-                        VK_IMAGE_VIEW_TYPE_3D,
-                        format,
-                        extent,
-                        1,
-                        1,
-                        VK_SAMPLE_COUNT_1_BIT,
-                        VK_IMAGE_TILING_OPTIMAL,
-                        usage_flags,
-                        VK_IMAGE_ASPECT_COLOR_BIT,
-                        VK_IMAGE_ASPECT_COLOR_BIT);
+    return &create_image({
+        .image_type = VK_IMAGE_TYPE_2D,
+        .image_view_type = VK_IMAGE_VIEW_TYPE_2D,
+        .format = format,
+        .input_extent =
+            Image_extent_3d{ .width = extent.width,
+                             .height = extent.height,
+                             .depth = 1,
+                             .rel_to_size_of_rend_view_idx = extent.rel_to_size_of_rend_view_idx },
+        .mip_levels = 1,
+        .array_layers = array_layers,
+        .msaa_samples = VK_SAMPLE_COUNT_1_BIT,
+        .tiling = VK_IMAGE_TILING_OPTIMAL,
+        .usage_flags = usage_flags,
+        .image_aspect_flags = VK_IMAGE_ASPECT_COLOR_BIT,
+        .image_view_aspect_flags = VK_IMAGE_ASPECT_COLOR_BIT,
+        .view_base_mip_level = (uint32_t)-1,
+        .view_mip_levels = (uint32_t)-1,
+        .view_base_array_layer = (uint32_t)-1,
+        .view_array_layers = 1,
+    });
 }
 
-/*static*/ Allocated_image Allocated_image::create_image(VkImageType image_type,
-                                                         VkImageViewType image_view_type,
-                                                         VkFormat format,
-                                                         VkExtent3D extent,
-                                                         uint32_t mip_levels,
-                                                         uint32_t array_layers,
-                                                         VkSampleCountFlagBits msaa_samples,
-                                                         VkImageTiling tiling,
-                                                         VkImageUsageFlags usage_flags,
-                                                         VkImageAspectFlags image_aspect_flags,
-                                                         VkImageAspectFlags image_view_aspect_flags,
-                                                         uint32_t view_base_mip_level /*= -1*/,
-                                                         uint32_t view_mip_levels /*= -1*/,
-                                                         uint32_t view_base_array_layer /*= -1*/,
-                                                         uint32_t view_array_layers /*= -1*/)
+/*static*/ Allocated_image* Allocated_image::create_image_3d(VkFormat format,
+                                                             Image_extent_3d extent,
+                                                             VkImageUsageFlags usage_flags)
 {
-    VkResult err;
+    if ((usage_flags & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0)
+        throw std::runtime_error("Usage flags has depth stencil attachment.");
 
-    // Create image.
-    Allocated_image new_img;
-    {
-        VkImageCreateInfo img_info{
-            .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-            .pNext = nullptr,
-            .imageType = image_type,
-            .format = format,
-            .extent = extent,
-            .mipLevels = mip_levels,
-            .arrayLayers = array_layers,
-            .samples = msaa_samples,
-            .tiling = tiling,
-            .usage = usage_flags,
-            .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-            .queueFamilyIndexCount = 1,  // @TODO: learn about different queue families and sharing mode.
-            .pQueueFamilyIndices = &s_graphics_queue_family_idx,
-            .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-        };
-
-        VmaAllocationCreateInfo img_alloc_info{
-            .usage = VMA_MEMORY_USAGE_GPU_ONLY,
-            .requiredFlags = VkMemoryPropertyFlags(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT),
-        };
-
-        VkImage temp_vk_image;  // @NOTE: lvalue needed for `vmaCreateImage()`.
-
-        err = vmaCreateImage(s_allocator,
-                             &img_info,
-                             &img_alloc_info,
-                             &temp_vk_image,
-                             &new_img.m_allocation,
-                             nullptr);
-        if (err)
-            throw std::runtime_error("Image creation failed.");
-
-        VkMemoryRequirements mem_requirements;
-        vkGetImageMemoryRequirements(s_device, temp_vk_image, &mem_requirements);
-
-        new_img.m_image = Image(std::move(temp_vk_image), image_aspect_flags);
-        new_img.m_format = format;
-        new_img.m_extent = extent;
-        new_img.m_data_size = mem_requirements.size;
-        new_img.m_array_layers = mip_levels;
-        new_img.m_mip_levels = array_layers;
-    }
-
-    // Create image view.
-    VkImageViewCreateInfo img_view_info{
-        .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-        .pNext = nullptr,
-        .image = new_img.m_image.get(),
-        .viewType = image_view_type,
+    return &create_image({
+        .image_type = VK_IMAGE_TYPE_3D,
+        .image_view_type = VK_IMAGE_VIEW_TYPE_3D,
         .format = format,
-        // .components = ,  @CHECK: what is this? (I'm curious)
-        .subresourceRange = VkImageSubresourceRange{
-            .aspectMask     = image_view_aspect_flags,
-            .baseMipLevel   = (view_base_mip_level == -1 ? 0 : view_base_mip_level),
-            .levelCount     = (view_mip_levels == -1 ? mip_levels : view_mip_levels),
-            .baseArrayLayer = (view_base_array_layer == -1 ? 0 : view_base_array_layer),
-            .layerCount     = (view_array_layers == -1 ? array_layers : view_array_layers),
-        },
-    };
-
-    err = vkCreateImageView(s_device,
-                            &img_view_info,
-                            nullptr,
-                            &new_img.m_image_view);
-    if (err)
-        throw std::runtime_error("Image view creation failed.");
-
-    new_img.m_initialized = true;
-
-    return new_img;
+        .input_extent = extent,
+        .mip_levels = 1,
+        .array_layers = 1,
+        .msaa_samples = VK_SAMPLE_COUNT_1_BIT,
+        .tiling = VK_IMAGE_TILING_OPTIMAL,
+        .usage_flags = usage_flags,
+        .image_aspect_flags = VK_IMAGE_ASPECT_COLOR_BIT,
+        .image_view_aspect_flags = VK_IMAGE_ASPECT_COLOR_BIT,
+    });
 }
 
 /// Default ctor (uninitialized.)
 Allocated_image::Allocated_image()
     : m_image(Image{ nullptr, 0 })
 {
-}
-
-void Allocated_image::teardown()
-{
-    vkDestroyImageView(s_device, m_image_view, nullptr);
-    vmaDestroyImage(s_allocator, m_image.get(), m_allocation);
 }
 
 void Allocated_image::upload_data_to_image(VkDevice device,
@@ -288,6 +309,10 @@ void Allocated_image::upload_data_to_image(VkDevice device,
                                            void const* data_ptr,
                                            size_t data_size_bytes)
 {
+    if (!m_initialized)
+    {
+        throw std::runtime_error("Image is not initialized yet.");
+    }
     if (get_data_size() != data_size_bytes)
     {
         throw std::runtime_error("Upload data to image size is wrong.");
@@ -429,7 +454,25 @@ VkImageView Allocated_image::get_image_view() const
 {
     if (!m_initialized)
         throw std::runtime_error("Uninitialized Allocated_image.");
+    if (m_params.array_layers > 1)
+        throw std::runtime_error("Wrong func (this is for non-array layers).");
     return m_image_view;
+}
+
+VkImageView Allocated_image::get_image_view_of_array_layer(uint32_t const array_layer) const
+{
+    if (!m_initialized)
+        throw std::runtime_error("Uninitialized Allocated_image.");
+    if (m_params.array_layers == 1)
+        throw std::runtime_error("Wrong func (this is for array layers).");
+    return m_array_image_views[array_layer];
+}
+
+Allocated_image::Image_extent_3d Allocated_image::get_input_extent() const
+{
+    if (!m_initialized)
+        throw std::runtime_error("Uninitialized Allocated_image.");
+    return m_params.input_extent;
 }
 
 VkExtent3D Allocated_image::get_extent() const
@@ -443,28 +486,163 @@ VkFormat Allocated_image::get_format() const
 {
     if (!m_initialized)
         throw std::runtime_error("Uninitialized Allocated_image.");
-    return m_format;
+    return m_params.format;
 }
 
 VkDeviceSize Allocated_image::get_data_size() const
 {
     if (!m_initialized)
         throw std::runtime_error("Uninitialized Allocated_image.");
-    return m_data_size;
+    return m_evaluated_data_size;
 }
 
 uint32_t Allocated_image::get_mip_levels() const
 {
     if (!m_initialized)
         throw std::runtime_error("Uninitialized Allocated_image.");
-    return m_mip_levels;
+    return m_params.mip_levels;
 }
 
 uint32_t Allocated_image::get_array_layers() const
 {
     if (!m_initialized)
         throw std::runtime_error("Uninitialized Allocated_image.");
-    return m_array_layers;
+    return m_params.array_layers;
+}
+
+/*static*/ Allocated_image& Allocated_image::create_image(Create_image_params params)
+{
+    auto& new_img = s_created_images.emplace_back();
+    new_img.m_params = params;
+
+    new_img.setup_image();
+
+    return new_img;
+}
+
+void Allocated_image::setup_image()
+{
+    assert(!m_initialized);
+
+    // Evaluate extent.
+    m_extent = [this]() {
+        VkExtent3D extent =
+            (m_params.input_extent.rel_to_size_of_rend_view_idx == -1
+                 ? VkExtent3D{ 1, 1, 1 }
+                 : s_render_view_sizes[m_params.input_extent.rel_to_size_of_rend_view_idx]);
+
+        extent.width =
+            std::max(1u,
+                     static_cast<uint32_t>(std::ceilf(extent.width * m_params.input_extent.width)));
+        extent.height = std::max(
+            1u,
+            static_cast<uint32_t>(std::ceilf(extent.height * m_params.input_extent.height)));
+        extent.depth =
+            std::max(1u,
+                     static_cast<uint32_t>(std::ceilf(extent.depth * m_params.input_extent.depth)));
+
+        return extent;
+    }();
+
+    // Create image.
+    VkResult err;
+    {
+        VkImageCreateInfo img_info{
+            .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+            .pNext = nullptr,
+            .imageType = m_params.image_type,
+            .format = m_params.format,
+            .extent = m_extent,
+            .mipLevels = m_params.mip_levels,
+            .arrayLayers = m_params.array_layers,
+            .samples = m_params.msaa_samples,
+            .tiling = m_params.tiling,
+            .usage = m_params.usage_flags,
+            .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+            .queueFamilyIndexCount = 1,  // @TODO: learn about different queue families and sharing mode.
+            .pQueueFamilyIndices = &s_graphics_queue_family_idx,
+            .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+        };
+
+        VmaAllocationCreateInfo img_alloc_info{
+            .usage = VMA_MEMORY_USAGE_GPU_ONLY,
+            .requiredFlags = VkMemoryPropertyFlags(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT),
+        };
+
+        VkImage temp_vk_image;  // @NOTE: lvalue needed for `vmaCreateImage()`.
+
+        err = vmaCreateImage(s_allocator,
+                             &img_info,
+                             &img_alloc_info,
+                             &temp_vk_image,
+                             &m_allocation,
+                             nullptr);
+        if (err)
+            throw std::runtime_error("Image creation failed.");
+
+        VkMemoryRequirements mem_requirements;
+        vkGetImageMemoryRequirements(s_device, temp_vk_image, &mem_requirements);
+
+        m_image = Image(std::move(temp_vk_image), m_params.image_aspect_flags);
+        m_evaluated_data_size = mem_requirements.size;
+    }
+
+    // Reserve multiple image views if there are multiple array layers.
+    if (m_params.array_layers > 1)
+    {
+        m_array_image_views.resize(m_params.array_layers);
+    }
+
+    // Create image view(s).
+    for (uint32_t i = 0; i < m_params.array_layers; i++)
+    {
+        VkImageViewCreateInfo img_view_info{
+            .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+            .pNext = nullptr,
+            .image = m_image.get(),
+            .viewType = m_params.image_view_type,
+            .format = m_params.format,
+            // .components = ,  @CHECK: what is this? (I'm curious)
+            .subresourceRange =
+                VkImageSubresourceRange{
+                    .aspectMask = m_params.image_view_aspect_flags,
+                    .baseMipLevel =
+                        (m_params.view_base_mip_level == -1 ? 0 : m_params.view_base_mip_level),
+                    .levelCount = (m_params.view_mip_levels == -1 ? m_params.mip_levels
+                                                                  : m_params.view_mip_levels),
+                    .baseArrayLayer =
+                        (m_params.view_base_array_layer == -1 ? i : m_params.view_base_array_layer),
+                    .layerCount = (m_params.view_array_layers == -1 ? m_params.array_layers
+                                                                    : m_params.view_array_layers),
+                },
+        };
+
+        err = vkCreateImageView(
+            s_device,
+            &img_view_info,
+            nullptr,
+            &(m_params.array_layers == 1 ? m_image_view : m_array_image_views[i]));
+        if (err)
+            throw std::runtime_error("Image view creation failed.");
+    }
+
+    m_initialized = true;
+}
+
+void Allocated_image::teardown_image()
+{
+    assert(m_initialized);
+    assert(m_params.array_layers > 0);
+
+    if (m_params.array_layers == 1)
+        vkDestroyImageView(s_device, m_image_view, nullptr);
+
+    for (auto image_view : m_array_image_views)
+        vkDestroyImageView(s_device, image_view, nullptr);
+
+    vmaDestroyImage(s_allocator, m_image.get(), m_allocation);
+
+    m_initialized = false;
 }
 
 }  // namespace Vk_Structs

@@ -8,6 +8,9 @@
 #include <vk_mem_alloc.h>
 // clang-format on
 
+#include "renderer/types.h"
+
+#include <cstdint>
 #include <utility>
 #include <vector>
 
@@ -47,36 +50,71 @@ public:
                              VkDevice device,
                              VmaAllocator allocator);
 
-    static Allocated_image create_image_2d(VkFormat format,
-                                           VkExtent2D extent,
-                                           VkImageUsageFlags usage_flags);
+    static void set_render_view_sizes(std::vector<Render_view_size> const& render_view_sizes);
 
-    static Allocated_image create_image_depth_buffer(VkExtent2D extent);
+    static void update_render_view_size_based_images(size_t const render_view_idx);
 
-    static Allocated_image create_image_3d(VkFormat format,
-                                           VkExtent3D extent,
-                                           VkImageUsageFlags usage_flags);
+    static void teardown_render_view_size_based_images(size_t const render_view_idx);
 
-    static Allocated_image create_image(VkImageType image_type,
-                                        VkImageViewType image_view_type,
-                                        VkFormat format,
-                                        VkExtent3D extent,
-                                        uint32_t mip_levels,
-                                        uint32_t array_layers,
-                                        VkSampleCountFlagBits msaa_samples,
-                                        VkImageTiling tiling,
-                                        VkImageUsageFlags usage_flags,
-                                        VkImageAspectFlags image_aspect_flags,
-                                        VkImageAspectFlags image_view_aspect_flags,
-                                        uint32_t view_base_mip_level = -1,
-                                        uint32_t view_mip_levels = -1,
-                                        uint32_t view_base_array_layer = -1,
-                                        uint32_t view_array_layers = -1);
+    struct Image_extent_2d
+    {
+        float_t width;
+        float_t height;
+        size_t rel_to_size_of_rend_view_idx = -1;  // -1 means not relative to a render view
+
+        inline constexpr uint32_t u32_width() const
+        {
+            return width;
+        }
+        inline constexpr uint32_t u32_height() const
+        {
+            return height;
+        }
+    };
+
+    struct Image_extent_3d
+    {
+        float_t width;
+        float_t height;
+        float_t depth;
+        size_t rel_to_size_of_rend_view_idx = -1;  // -1 means not relative to a render view
+
+        inline constexpr uint32_t u32_width() const
+        {
+            return width;
+        }
+        inline constexpr uint32_t u32_height() const
+        {
+            return height;
+        }
+        inline constexpr uint32_t u32_depth() const
+        {
+            return depth;
+        }
+    };
+
+    static Allocated_image* create_image_2d(VkFormat format,
+                                            Image_extent_2d extent,
+                                            VkImageUsageFlags usage_flags);
+
+    static Allocated_image* create_image_depth_buffer(Image_extent_2d extent);
+
+    static Allocated_image* create_image_2d_array(VkFormat format,
+                                                  Image_extent_2d extent,
+                                                  uint32_t array_layers,
+                                                  VkImageUsageFlags usage_flags);
+
+    static Allocated_image* create_image_3d(VkFormat format,
+                                            Image_extent_3d extent,
+                                            VkImageUsageFlags usage_flags);
 
     /// Default ctor (uninitialized.)
     Allocated_image();
 
-    void teardown();
+    Allocated_image(Allocated_image const&)            = delete;
+    Allocated_image(Allocated_image&&)                 = delete;
+    Allocated_image& operator=(Allocated_image const&) = delete;
+    Allocated_image& operator=(Allocated_image&&)      = delete;
 
     /// Uploads data to image.
     void upload_data_to_image(VkDevice device,
@@ -89,6 +127,10 @@ public:
     Image& get_image();
 
     VkImageView get_image_view() const;
+
+    VkImageView get_image_view_of_array_layer(uint32_t const array_layer) const;
+
+    Image_extent_3d get_input_extent() const;
 
     VkExtent3D get_extent() const;
 
@@ -107,16 +149,41 @@ private:
     inline static uint32_t s_graphics_queue_family_idx;
     inline static uint32_t s_async_compute_queue_family_idx;
     inline static uint32_t s_transfer_queue_family_idx;
+    inline static std::vector<VkExtent3D> s_render_view_sizes;
+
+    struct Create_image_params
+    {
+        VkImageType image_type;
+        VkImageViewType image_view_type;
+        VkFormat format;
+        Image_extent_3d input_extent;
+        uint32_t mip_levels;
+        uint32_t array_layers;
+        VkSampleCountFlagBits msaa_samples;
+        VkImageTiling tiling;
+        VkImageUsageFlags usage_flags;
+        VkImageAspectFlags image_aspect_flags;
+        VkImageAspectFlags image_view_aspect_flags;
+        uint32_t view_base_mip_level = -1;
+        uint32_t view_mip_levels = -1;
+        uint32_t view_base_array_layer = -1;
+        uint32_t view_array_layers = -1;
+    };
+
+    static Allocated_image& create_image(Create_image_params params);
+
+    void setup_image();
+    void teardown_image();
 
     bool m_initialized{ false };
     Image m_image;
-    VkImageView m_image_view;
+    VkImageView m_image_view{ VK_NULL_HANDLE };  // this is for single layer images
+    std::vector<VkImageView> m_array_image_views;  // this is for array layer images
     VmaAllocation m_allocation;
+
+    Create_image_params m_params;
     VkExtent3D m_extent;
-    VkFormat m_format;
-    VkDeviceSize m_data_size;
-    uint32_t m_mip_levels;
-    uint32_t m_array_layers;
+    VkDeviceSize m_evaluated_data_size;
 };
 
 }  // namespace Vk_Image

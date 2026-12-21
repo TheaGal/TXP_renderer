@@ -27,6 +27,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <fstream>
 #include <functional>
 #include <stdexcept>
@@ -441,24 +442,41 @@ struct Graphics::Impl
     Vk_Image::Image& get_current_swapchain_image();
     VkImageView get_current_swapchain_image_view();
     VkSemaphore get_current_swapchain_submit_semaphore();
+    VkExtent2D get_swapchain_extent();
 
     /// Holds per-renderview data (that is not also per-frame).
     struct Render_view_data
     {
-        size_t render_view_idx;
-        Vk_Image::Allocated_image color_image;
-        Vk_Image::Allocated_image depth_image;
-        Vk_Image::Allocated_image destination_image;
+        size_t render_view_idx{ (size_t)-1 };
+        Vk_Image::Allocated_image* color_image;
+        Vk_Image::Allocated_image* depth_image;
+        Vk_Image::Allocated_image* destination_image;
         VkDescriptorSet imgui_destination_image_descriptor;
     };
     std::vector<Render_view_data> render_views;
     VkSampler render_view_imgui_image_sampler{ VK_NULL_HANDLE };
 
     /// Clouds image data.
-    Vk_Image::Allocated_image clouds_image;
+    Vk_Image::Allocated_image* clouds_image;
+
+    /// Atmospheric scattering LUT image data.
+    Vk_Image::Allocated_image* atmospheric_scattering_lut_image;
+
+    bool request_debug_atmospheric_scattering_slice_image_copy_next_frame{ false };
+    Vk_Image::Allocated_image* debug_atmospheric_scattering_lut_image;
+    VkSampler debug_atmospheric_scattering_lut_image_slice_sampler;
+
+    std::vector<VkDescriptorSet> debug_atmospheric_scattering_lut_image_slice_descriptors;
+    VkDescriptorSetLayout debug_atmospheric_scattering_lut_image_slice_descriptor_layout;
+
+    void create_debug_atmospheric_scattering_lut_texture_descriptors();  // @TODO: move this to better spot?
+
+    /// Volumetric fog 3D image (bit of a ping pong).
+    Vk_Image::Allocated_image* volumetric_fog_per_depth_slice_image;
+    Vk_Image::Allocated_image* volumetric_fog_propagated_image;
 
     /// UI image data.
-    Vk_Image::Allocated_image ui_image;
+    Vk_Image::Allocated_image* ui_image;
 
     /// Helper for loading shader module.
     VkShaderModule load_shader_module(std::string const& fname)
@@ -581,7 +599,7 @@ struct Graphics::Impl
         VkDescriptorSetLayoutCreateFlags flags);
 
     std::vector<VkDescriptorSetLayout> built_descriptor_layouts;  // For cleanup.
-    
+
     /// Allocate descriptors.
     class Descriptor_allocator
     {
@@ -686,8 +704,8 @@ struct Graphics::Impl
     Descriptor_allocator global_descriptor_allocator;
 
     /// Descriptor set for `shadow_atlas_texture`.
-    Vk_Image::Allocated_image shadow_atlas_texture_image;
-    Vk_Image::Allocated_image shadow_atlas_depth_image;
+    Vk_Image::Allocated_image* shadow_atlas_texture_image;
+    Vk_Image::Allocated_image* shadow_atlas_depth_image;
     VkSampler shadow_atlas_texture_image_sampler;
 
     VkDescriptorSet shadow_atlas_texture_descriptor_set;
@@ -737,12 +755,17 @@ struct Graphics::Impl
     /// Polls window for input events.
     void poll_input_events();
 
+    /// Gets the whole window as one render view.
+    void whole_window_single_render_view(std::vector<Render_view_size>& out_rend_view_sizes);
+
     /// Callback for imgui draw.
     std::function<void()> imgui_build_contents_callback;
 
     void build_imgui_contents(Camera_internal& camera,
                               float_t delta_time,
                               std::vector<Render_view_size>& out_rend_view_sizes);
+
+    void build_imgui_contents_perf_monitor();  // for just perf monitor
 
     /// Checks whether render view sizes are different from the ones currently applied.
     bool check_render_view_sizes_changed(
@@ -765,6 +788,9 @@ struct Graphics::Impl
                                vec2 const main_cam_znear_zfar,
                                vec4 const directional_shadow_splits,
                                vec4 const directional_shadow_split_band_widths);
+    
+    /// Gets directional light direction.
+    void get_directional_light_direction(vec3 out_direction) const;
 
     /// Resets the writing to lights buffer.
     void clear_point_light_list();
@@ -778,6 +804,9 @@ struct Graphics::Impl
         std::vector<Render_object> const& rend_obj_list,
         std::vector<Render_object_model_mesh_reference> const& model_mesh_ref_list,
         size_t mod_mesh_ref_list_length);
+
+    /// Checks for copy flag.
+    bool is_requesting_debug_atmospheric_scattering_slice_image_copy_next_frame() const;
 
     /// Retrieves next frame for rendering.
     bool start_next_frame();
@@ -805,7 +834,11 @@ struct Graphics::Impl
     void blit_image(Vk_Image::Image& from_image,
                     VkExtent3D from_extent,
                     Vk_Image::Image& to_image,
-                    VkExtent3D to_extent);
+                    VkExtent3D to_extent,
+                    bool const use_linear_filter);
+
+    void copy_image(Vk_Image::Image& from_image, VkExtent3D extent, Vk_Image::Image& to_image);
+
     void render_imgui();
     void present_frame_to_screen();
 

@@ -17,6 +17,7 @@
 #include "render_object/render_object.h"
 #include "render_object/skeletal_animator.h"
 #include "renderer/types.h"
+#include "shader/shader_atmospheric_scattering.h"
 #include "shader/shader_basic_diffuse.h"
 #include "shader/shader_clouds.h"
 #include "shader/shader_debug_color_grad_line.h"
@@ -27,6 +28,8 @@
 #include "shader/shader_postprocess.h"
 #include "shader/shader_skinned_model.h"
 #include "shader/shader_sprite.h"
+#include "shader/shader_volumetric_fog_per_depth_slice.h"
+#include "shader/shader_volumetric_fog_propagation.h"
 #include "shader_creation/shader_creation.h"
 #include "txp_renderer/animator/skeletal_animator.h"
 #include "txp_renderer/light/light.h"
@@ -50,6 +53,7 @@ struct Renderer::Impl
 {
     Impl(entt::registry& ecs_registry,
          UI_state& ui_state,
+         bool const is_editor_mode,
          std::string const& title,
          std::string const& texture_asset_dir,
          std::string const& shader_asset_dir,
@@ -63,6 +67,7 @@ struct Renderer::Impl
          std::function<void(bool)>&& set_dev_anim_editor_view_fn)
         : ecs_registry(ecs_registry)
         , ui_state(ui_state)
+        , is_editor_mode(is_editor_mode)
         , anim_template_bank(animator_asset_dir)
         , title(title)
         , texture_asset_dir(texture_asset_dir)
@@ -88,6 +93,8 @@ struct Renderer::Impl
 
     entt::registry& ecs_registry;
     UI_state& ui_state;
+
+    bool is_editor_mode;
 
     Animator_template_bank anim_template_bank;
 
@@ -134,6 +141,9 @@ struct Renderer::Impl
     std::unique_ptr<Shader::Shader_debug_color_grad_line> shad_debug_color_grad_line;
     std::unique_ptr<Shader::Shader_debug_color_wireframe> shad_debug_color_wireframe;
     std::unique_ptr<Shader::Shader_clouds> shad_clouds;
+    std::unique_ptr<Shader::Shader_volumetric_fog_per_depth_slice> shad_volumetric_fog_per_depth_slice;
+    std::unique_ptr<Shader::Shader_volumetric_fog_propagation> shad_volumetric_fog_propagation;
+    std::unique_ptr<Shader::Shader_atmospheric_scattering> shad_atmospheric_scattering;
     std::unique_ptr<Shader::Shader_sprite> shad_sprite;
     std::unique_ptr<Shader::Shader_postprocess> shad_postprocess;
 
@@ -469,6 +479,7 @@ struct Renderer::Impl
 // class Renderer
 Renderer::Renderer(entt::registry& ecs_registry,
                    UI_state& ui_state,
+                   bool const is_editor_mode,
                    std::string const& title,
                    std::string const& texture_asset_dir,
                    std::string const& shader_asset_dir,
@@ -482,6 +493,7 @@ Renderer::Renderer(entt::registry& ecs_registry,
                    std::function<void(bool)>&& set_dev_anim_editor_view_fn)
     : m_pimpl(std::make_unique<Impl>(ecs_registry,
                                      ui_state,
+                                     is_editor_mode,
                                      title,
                                      texture_asset_dir,
                                      shader_asset_dir,
@@ -506,6 +518,10 @@ Renderer::Renderer(entt::registry& ecs_registry,
     set_font_directory(m_pimpl->font_asset_dir);
     set_model_directory(m_pimpl->model_asset_dir);
     set_ui_directory(m_pimpl->ui_asset_dir);
+
+    // Turn on play mode if not editor.
+    if (!m_pimpl->is_editor_mode)
+        m_pimpl->set_play_flag_fn(true);
 
     // Add self as service.
     BT_SERVICE_FINDER_ADD_SERVICE(Renderer, this);
@@ -615,6 +631,12 @@ void Renderer::build()
                                                                m.render_model_data_collection,
                                                                g.get_impl());
     m.shad_clouds = std::make_unique<Shader::Shader_clouds>(g.get_impl());
+    m.shad_volumetric_fog_per_depth_slice =
+        std::make_unique<Shader::Shader_volumetric_fog_per_depth_slice>(g.get_impl());
+    m.shad_volumetric_fog_propagation =
+        std::make_unique<Shader::Shader_volumetric_fog_propagation>(g.get_impl());
+    m.shad_atmospheric_scattering =
+        std::make_unique<Shader::Shader_atmospheric_scattering>(g.get_impl());
     m.shad_sprite =
         std::make_unique<Shader::Shader_sprite>(m.render_model_data_collection, g.get_impl());
     m.shad_postprocess = std::make_unique<Shader::Shader_postprocess>(g.get_impl());
@@ -658,6 +680,12 @@ void Renderer::build()
     // Init list of render objects.
     m.render_object_list.clear();
     m.model_mesh_ref_list.resize(65535);  // @NOTE: from per-instance data max entries.
+
+    // Lock in focus into window if non-editor renderer.
+    if (!m.is_editor_mode)
+    {
+        g.lock_into_game_cam(m.camera);
+    }
 }
 
 void Renderer::shutdown_loop()
@@ -716,9 +744,33 @@ void Renderer::render_one_frame(float_t delta_time, UI_state* ui_state)
     // Poll for input events.
     m.camera.update(delta_time);
 
-    // Build imgui for this frame.
+    // Decide LDR rendering mode.
+    enum Ldr_target
+    {
+        LDR_TARGET_SWAPCHAIN = 0,
+        LDR_TARGET_IMGUI,
+    };
+    auto const ldr_target{ !m.is_editor_mode ? LDR_TARGET_SWAPCHAIN : LDR_TARGET_IMGUI };
+
+    // Calculate render view(s).
     std::vector<Render_view_size> render_view_sizes;
-    g.build_imgui_contents(m.camera, delta_time, render_view_sizes);
+    switch (ldr_target)
+    {
+    case LDR_TARGET_SWAPCHAIN:
+        g.whole_window_single_render_view(render_view_sizes);
+
+        if (m.settings.show_performance_monitor)
+            g.build_imgui_contents_perf_monitor();
+
+        break;
+
+    case LDR_TARGET_IMGUI:
+        g.build_imgui_contents(m.camera, delta_time, render_view_sizes);  // build imgui for this frame
+        break;
+
+    default:
+        throw std::runtime_error("No valid LDR target.");
+    }
 
     bool render_view_sizes_changed = g.check_render_view_sizes_changed(render_view_sizes);
 
@@ -727,6 +779,8 @@ void Renderer::render_one_frame(float_t delta_time, UI_state* ui_state)
     {
         m.ui_state.invalidate_draw_cache();
         m.shad_clouds->signal_render_view_sizes_changed();
+        m.shad_volumetric_fog_per_depth_slice->signal_render_view_sizes_changed();
+        m.shad_volumetric_fog_propagation->signal_render_view_sizes_changed();
         m.shad_postprocess->signal_render_view_sizes_changed();
     }
 
@@ -857,7 +911,11 @@ void Renderer::render_one_frame(float_t delta_time, UI_state* ui_state)
 
             GPU_END_PROFILE_GFX("shadows");
 
-            m.shad_directional_light_shadow->wait_until_completion();
+            // Copy atmospheric scattering LUT for debug view.
+            if (g.is_requesting_debug_atmospheric_scattering_slice_image_copy_next_frame())
+            {
+                g.copy_atmospheric_scattering_lut_to_debug_slice_image();
+            }
         }
 
         // if (is_main_cam_matrix)  // @TEMP: @TODO: when render view resizes, the descriptor set for this compute shader needs to get recreated.
@@ -883,6 +941,8 @@ void Renderer::render_one_frame(float_t delta_time, UI_state* ui_state)
             "render view 15",
         };
         GPU_BEGIN_PROFILE_GFX(k_render_view_region_names[render_view_idx]);
+
+        m.shad_directional_light_shadow->transition_result_to_gfx_shader_read();
 
         g.begin_rendering_render_view(render_view_idx);
 
@@ -919,6 +979,18 @@ void Renderer::render_one_frame(float_t delta_time, UI_state* ui_state)
             m.shad_clouds->compute(m.camera, render_view);
             GPU_END_PROFILE_COMPUTE("clouds");
 
+            GPU_BEGIN_PROFILE_COMPUTE("volumetric_fog_per_depth_slice");
+            m.shad_volumetric_fog_per_depth_slice->compute(m.camera, render_view);
+            GPU_END_PROFILE_COMPUTE("volumetric_fog_per_depth_slice");
+
+            GPU_BEGIN_PROFILE_COMPUTE("volumetric_fog_propagation");
+            m.shad_volumetric_fog_propagation->compute(m.camera, render_view);
+            GPU_END_PROFILE_COMPUTE("volumetric_fog_propagation");
+
+            GPU_BEGIN_PROFILE_COMPUTE("atmospheric_scattering");
+            m.shad_atmospheric_scattering->compute(m.camera, render_view);
+            GPU_END_PROFILE_COMPUTE("atmospheric_scattering");
+
             // g.render_volumetric_light();
         }
 
@@ -946,7 +1018,7 @@ void Renderer::render_one_frame(float_t delta_time, UI_state* ui_state)
         GPU_BEGIN_PROFILE_COMPUTE(k_postprocess_region_names[render_view_idx]);
 
         bool const do_full_postprocess{ is_main_cam_matrix };
-        m.shad_postprocess->compute(do_full_postprocess, render_view);
+        m.shad_postprocess->compute(do_full_postprocess, m.camera, render_view);
 
         GPU_END_PROFILE_COMPUTE(k_postprocess_region_names[render_view_idx]);
 
@@ -959,22 +1031,20 @@ void Renderer::render_one_frame(float_t delta_time, UI_state* ui_state)
 
     m.shad_postprocess->wait_until_completion();
 
-    /// Target for where to render to for LDR rendering.
-    enum Ldr_target
-    {
-        LDR_TARGET_SWAPCHAIN = 0,
-        LDR_TARGET_IMGUI,
-    };
-
-    auto ldr_target{ LDR_TARGET_IMGUI };
+    // Render to LDR target.
     switch (ldr_target)
     {
     case LDR_TARGET_SWAPCHAIN:
-        GPU_BEGIN_PROFILE_GFX("blit to swapchain");
-        // @TODO: rename to "blit_image_to_image()".
-        BT::date_deadline(2026, 9, 17);
-        // g.render_hdr_to_ldr_postprocessing(render_view_idx, render_ui, g.LDR_TARGET_IMGUI);
-        GPU_END_PROFILE_GFX("blit to swapchain");
+        GPU_BEGIN_PROFILE_GFX("copy to swapchain");
+        g.copy_main_image_to_swapchain();
+        GPU_END_PROFILE_GFX("copy to swapchain");
+
+        if (m.settings.show_performance_monitor)
+        {
+            GPU_BEGIN_PROFILE_GFX("imgui");
+            g.render_imgui();
+            GPU_END_PROFILE_GFX("imgui");
+        }
         break;
 
     case LDR_TARGET_IMGUI:

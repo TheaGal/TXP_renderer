@@ -212,10 +212,19 @@ public:
     /// Polls for input events.
     void poll_input_events();
 
+    /// Lock into the renderer running as a game camera.
+    void lock_into_game_cam(Camera_internal& camera);
+
+    /// Gets the whole window as one render view.
+    void whole_window_single_render_view(std::vector<Render_view_size>& out_rend_view_sizes);
+
     /// Builds one imgui frame using a callback and readies the frame for rendering.
     void build_imgui_contents(Camera_internal& camera,
                               float_t delta_time,
                               std::vector<Render_view_size>& out_rend_view_sizes);
+
+    /// Builds one imgui frame for just perf monitor and readies the frame for rendering.
+    void build_imgui_contents_perf_monitor();
 
     /// Checks whether the render view sizes has changed from currently applied ones.
     bool check_render_view_sizes_changed(
@@ -281,6 +290,13 @@ public:
         std::vector<Render_object_model_mesh_reference> const& model_mesh_ref_list,
         size_t mod_mesh_ref_list_length);
 
+    /// Checks for copy flag.
+    bool is_requesting_debug_atmospheric_scattering_slice_image_copy_next_frame() const;
+
+    /// Performs a copy.
+    void copy_atmospheric_scattering_lut_to_debug_slice_image();
+
+
     /// .
     void compute_light_culling();
 
@@ -308,11 +324,8 @@ public:
     /// .
     void render_transparent_geometry();
 
-    // @THEA: @TODO: @NOCHECKIN: do what you need to for this!!!!
-    // /// .
-    // void render_hdr_to_ldr_postprocessing(size_t rend_view_idx,
-    //                                       bool include_ui_texture,
-    //                                       Ldr_target render_target);
+    /// Copies the postprocessed image to the acquired swapchain image.
+    void copy_main_image_to_swapchain();
 
     /// Renders collected immediate-mode GUI commands to LDR present surface.
     void render_imgui();

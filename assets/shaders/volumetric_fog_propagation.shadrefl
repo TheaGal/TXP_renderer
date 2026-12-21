@@ -1,0 +1,133 @@
+{
+    "parameters": [
+        {
+            "name": "Uniforms",
+            "binding": {"kind": "descriptorTableSlot", "index": 0, "count": 2},
+            "type": {
+                "kind": "constantBuffer",
+                "elementType": {
+                    "kind": "struct",
+                    "fields": [
+                        {
+                            "name": "volum_fog_per_depth_slice_image",
+                            "type": {
+                                "kind": "resource",
+                                "baseShape": "texture3D",
+                                "resultType": {
+                                    "kind": "vector",
+                                    "elementCount": 4,
+                                    "elementType": {
+                                        "kind": "scalar",
+                                        "scalarType": "float32"
+                                    }
+                                }
+                            },
+                            "binding": {"kind": "descriptorTableSlot", "index": 0}
+                        },
+                        {
+                            "name": "dest_image",
+                            "type": {
+                                "kind": "resource",
+                                "baseShape": "texture3D",
+                                "access": "write",
+                                "resultType": {
+                                    "kind": "vector",
+                                    "elementCount": 4,
+                                    "elementType": {
+                                        "kind": "scalar",
+                                        "scalarType": "float32"
+                                    }
+                                }
+                            },
+                            "binding": {"kind": "descriptorTableSlot", "index": 1}
+                        }
+                    ]
+                },
+                "containerVarLayout": {
+
+                },
+                "elementVarLayout": {
+                    "type": {
+                        "kind": "struct",
+                        "fields": [
+                            {
+                                "name": "volum_fog_per_depth_slice_image",
+                                "type": {
+                                    "kind": "resource",
+                                    "baseShape": "texture3D",
+                                    "resultType": {
+                                        "kind": "vector",
+                                        "elementCount": 4,
+                                        "elementType": {
+                                            "kind": "scalar",
+                                            "scalarType": "float32"
+                                        }
+                                    }
+                                },
+                                "binding": {"kind": "descriptorTableSlot", "index": 0}
+                            },
+                            {
+                                "name": "dest_image",
+                                "type": {
+                                    "kind": "resource",
+                                    "baseShape": "texture3D",
+                                    "access": "write",
+                                    "resultType": {
+                                        "kind": "vector",
+                                        "elementCount": 4,
+                                        "elementType": {
+                                            "kind": "scalar",
+                                            "scalarType": "float32"
+                                        }
+                                    }
+                                },
+                                "binding": {"kind": "descriptorTableSlot", "index": 1}
+                            }
+                        ]
+                    },
+                    "binding": {"kind": "descriptorTableSlot", "index": 0, "count": 2}
+                }
+            }
+        }
+    ],
+    "entryPoints": [
+        {
+            "name": "compute_main",
+            "stage": "compute",
+            "parameters": [
+                {
+                    "name": "thread_idx",
+                    "semanticName": "SV_DISPATCHTHREADID",
+                    "type": {
+                        "kind": "vector",
+                        "elementCount": 3,
+                        "elementType": {
+                            "kind": "scalar",
+                            "scalarType": "uint32"
+                        }
+                    }
+                },
+                {
+                    "name": "local_thread_idx",
+                    "semanticName": "SV_GROUPTHREADID",
+                    "type": {
+                        "kind": "vector",
+                        "elementCount": 3,
+                        "elementType": {
+                            "kind": "scalar",
+                            "scalarType": "uint32"
+                        }
+                    }
+                }
+            ],
+            "threadGroupSize": [16, 16, 1],
+            "bindings": [
+                {
+                    "name": "Uniforms",
+                    "binding": {"kind": "descriptorTableSlot", "index": 0, "count": 2}
+                }
+            ]
+        }
+    ],
+    "bindlessSpaceIndex": 1
+}

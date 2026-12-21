@@ -14,6 +14,7 @@
 #include "btdatecheck.h"
 #include "btlogger.h"
 #include "bttimer_UNUSED.h"
+#include "camera/camera_internal.h"
 #include "gfx_vulkan/vk_image.h"
 #include "material_organizer/material_organizer.h"
 #include "render_object/render_model.h"
@@ -206,6 +207,25 @@ void TXP::Graphics::poll_input_events()
     m_pimpl->poll_input_events();
 }
 
+void TXP::Graphics::lock_into_game_cam(Camera_internal& camera)
+{
+    // @HACK: At this point there are no camera states so force creation of one.
+    camera.set_render_view_sizes({ {
+        .width = 1,
+        .height = 1,
+    } });
+    camera.set_controlling_camera(0);
+    m_pimpl->lock_cursor_fn(true);
+}
+
+void TXP::Graphics::whole_window_single_render_view(
+    std::vector<Render_view_size>& out_rend_view_sizes)
+{
+    ZoneScoped;
+
+    m_pimpl->whole_window_single_render_view(out_rend_view_sizes);
+}
+
 void TXP::Graphics::build_imgui_contents(Camera_internal& camera,
                                          float_t delta_time,
                                          std::vector<Render_view_size>& out_rend_view_sizes)
@@ -213,6 +233,13 @@ void TXP::Graphics::build_imgui_contents(Camera_internal& camera,
     ZoneScoped;
 
     m_pimpl->build_imgui_contents(camera, delta_time, out_rend_view_sizes);
+}
+
+void TXP::Graphics::build_imgui_contents_perf_monitor()
+{
+    ZoneScoped;
+
+    m_pimpl->build_imgui_contents_perf_monitor();
 }
 
 bool TXP::Graphics::check_render_view_sizes_changed(
@@ -287,15 +314,15 @@ void TXP::Graphics::begin_rendering_shadows()
 {
     ZoneScoped;
 
-    auto& color_image{ m_pimpl->shadow_atlas_texture_image };
-    auto& depth_image{ m_pimpl->shadow_atlas_depth_image };
+    auto* color_image{ m_pimpl->shadow_atlas_texture_image };
+    auto* depth_image{ m_pimpl->shadow_atlas_depth_image };
 
-    m_pimpl->begin_rendering(color_image,
+    m_pimpl->begin_rendering(*color_image,
                              vec4{ std::numeric_limits<float_t>::max(),
                                    std::numeric_limits<float_t>::max(),
                                    std::numeric_limits<float_t>::max(),
                                    1 },
-                             &depth_image);
+                             depth_image);
 }
 
 void TXP::Graphics::end_rendering_shadows()
@@ -309,10 +336,13 @@ void TXP::Graphics::begin_rendering_render_view(size_t rend_view_idx)
 {
     ZoneScoped;
 
-    auto& color_image{ m_pimpl->render_views[rend_view_idx].color_image };
-    auto& depth_image{ m_pimpl->render_views[rend_view_idx].depth_image };
+    auto* color_image{ m_pimpl->render_views[rend_view_idx].color_image };
+    auto* depth_image{ m_pimpl->render_views[rend_view_idx].depth_image };
 
-    m_pimpl->begin_rendering(color_image, vec4{ 0, 0, 0, 1 }, &depth_image);
+    m_pimpl->begin_rendering(*color_image,
+                             rend_view_idx == 0 ? vec4{ 0, 0, 0, 1 }
+                                                : vec4{ 0.0882, 0.180, 0.119, 1 },
+                             depth_image);
 }
 
 void TXP::Graphics::end_rendering_render_view(size_t /*rend_view_idx*/)
@@ -326,7 +356,7 @@ void TXP::Graphics::begin_rendering_ui()
 {
     ZoneScoped;
 
-    m_pimpl->begin_rendering(m_pimpl->ui_image, vec4{ 0, 0, 0, 0 }, nullptr);
+    m_pimpl->begin_rendering(*m_pimpl->ui_image, vec4{ 0, 0, 0, 0 }, nullptr);
 }
 
 void TXP::Graphics::end_rendering_ui()
@@ -346,6 +376,29 @@ void TXP::Graphics::set_render_object_per_instance_data(
                                                  rend_obj_list,
                                                  model_mesh_ref_list,
                                                  mod_mesh_ref_list_length);
+}
+
+bool TXP::Graphics::is_requesting_debug_atmospheric_scattering_slice_image_copy_next_frame() const
+{
+    return m_pimpl->is_requesting_debug_atmospheric_scattering_slice_image_copy_next_frame();
+}
+
+void TXP::Graphics::copy_atmospheric_scattering_lut_to_debug_slice_image()
+{
+    assert(m_pimpl->request_debug_atmospheric_scattering_slice_image_copy_next_frame);
+    m_pimpl->request_debug_atmospheric_scattering_slice_image_copy_next_frame = false;
+
+    // Copy from 3D texture to 2D texture array.
+    m_pimpl->copy_image(m_pimpl->atmospheric_scattering_lut_image->get_image(),
+                        m_pimpl->atmospheric_scattering_lut_image->get_extent(),
+                        m_pimpl->debug_atmospheric_scattering_lut_image->get_image());
+
+    // Transition image to imgui readable format.
+    auto cmd{ m_pimpl->get_current_frame().graphics_queue_command_buffer.get() };
+    Vk_Image::Image::transition_to(
+        cmd,
+        { { &m_pimpl->debug_atmospheric_scattering_lut_image->get_image(),
+            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL } });
 }
 
 void TXP::Graphics::compute_light_culling()
@@ -393,43 +446,28 @@ void TXP::Graphics::render_transparent_geometry()
     assert(false);
 }
 
-// @THEA: delete me????
-#if 0
-void TXP::Graphics::render_hdr_to_ldr_postprocessing(size_t rend_view_idx,
-                                                     bool include_ui_texture,
-                                                     Ldr_target render_target)
+void TXP::Graphics::copy_main_image_to_swapchain()
 {
-    // @TEMPORARY: this is only a blit or an image transition, but in the future have real
-    //             tonemapping.
+    constexpr bool k_use_retina_dpi{ false };
 
-    auto& image{ include_ui_texture ? m_pimpl->ui_image
-                                    : m_pimpl->render_views[rend_view_idx].color_image };
-    // auto& image{ m_pimpl->render_views[rend_view_idx].color_image };
+    auto& main_image{ *m_pimpl->render_views.front().destination_image };
 
-    switch (render_target)
+    if constexpr (k_use_retina_dpi)
     {
-    case LDR_TARGET_SWAPCHAIN:
-    {
-        auto const& swapchain_extent{ m_pimpl->gfx.swapchain_extent };
-        m_pimpl->blit_image(image.get_image(),
-                            image.get_extent(),
-                            m_pimpl->gfx.swapchain_images[m_pimpl->current_swapchain_image_idx],
-                            VkExtent3D{ .width = swapchain_extent.width,
-                                        .height = swapchain_extent.height,
-                                        .depth = 1 });
-        break;
+        m_pimpl->copy_image(main_image.get_image(),
+                            main_image.get_extent(),
+                            m_pimpl->get_current_swapchain_image());
     }
-
-    case LDR_TARGET_IMGUI:
+    else
     {
-        Vk_Image::Image::transition_to(
-            m_pimpl->get_current_frame().graphics_queue_command_buffer.get(),
-            { { &image.get_image(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL } });
-        break;
-    }
+        auto const swapchain_extent{ m_pimpl->get_swapchain_extent() };
+        m_pimpl->blit_image(main_image.get_image(),
+                            main_image.get_extent(),
+                            m_pimpl->get_current_swapchain_image(),
+                            VkExtent3D{ swapchain_extent.width, swapchain_extent.height, 1 },
+                            true);
     }
 }
-#endif // 0
 
 void TXP::Graphics::render_imgui()
 {

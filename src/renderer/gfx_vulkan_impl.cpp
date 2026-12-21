@@ -39,8 +39,7 @@
 #include "render_object/vertex.h"
 #include "renderer/gfx.h"
 #include "renderer/types.h"
-#include "txp_renderer/callbacks.h"
-#include "txp_renderer/debug/debug_printable_info.h"
+#include "shader/graphics_pipeline_config.h"
 #include "txp_renderer/debug/debug_render_job.h"
 #include "txp_renderer/input_handler/input_handler.h"
 #include "txp_renderer/renderer.h"
@@ -66,6 +65,7 @@ namespace
 
 // Physical device double checks.
 constexpr size_t k_texture_entry_budget{ 1024 * 256 };  // @REF: https://vulkan.gpuinfo.org/displaydevicelimit.php?name=maxPerStageDescriptorSamplers&platform=all
+constexpr size_t k_compute_workgroup_invoc_budget{ 256 };  // @REF: https://vulkan.gpuinfo.org/displaydevicelimit.php?age=recent&apiversion=1.3&name=maxComputeWorkGroupInvocations&platform=all
 
 // Helper pointers for GLFW callbacks.
 static TXP::Input::Input_handler* s_input_handler{ nullptr };
@@ -423,6 +423,97 @@ VkSemaphore Graphics::Impl::get_current_swapchain_submit_semaphore()
     return gfx.swapchain_submit_semaphores[current_swapchain_image_idx];
 }
 
+VkExtent2D Graphics::Impl::get_swapchain_extent()
+{
+    return gfx.swapchain_extent;
+}
+
+void Graphics::Impl::create_debug_atmospheric_scattering_lut_texture_descriptors()
+{
+    VkResult err;
+
+    // Create atmos scat image.
+    // @WARNING: this is not a debug resource!!!
+    constexpr Vk_Image::Allocated_image::Image_extent_3d k_atmos_scat_img_extent{ 128, 32, 32 };  // @HARDCODE
+    atmospheric_scattering_lut_image = Vk_Image::Allocated_image::create_image_3d(
+        VK_FORMAT_R16G16B16A16_SFLOAT,
+        k_atmos_scat_img_extent,
+        VK_IMAGE_USAGE_TRANSFER_SRC_BIT |  // for copy to debug LUT image
+            VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT);
+
+    // Create debug image.
+    debug_atmospheric_scattering_lut_image = Vk_Image::Allocated_image::create_image_2d_array(
+        VK_FORMAT_R16G16B16A16_SFLOAT,
+        Vk_Image::Allocated_image::Image_extent_2d{ k_atmos_scat_img_extent.width,
+                                                    k_atmos_scat_img_extent.height },
+        k_atmos_scat_img_extent.depth,
+        VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
+
+    // Create texture sampler.
+    VkSamplerCreateInfo sampler_info{
+        .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+        .magFilter = VK_FILTER_NEAREST,
+        .minFilter = VK_FILTER_NEAREST,
+        .mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST,
+        .anisotropyEnable = VK_FALSE,
+        .maxLod = 1,
+    };
+
+    err = vkCreateSampler(gfx.device,
+                          &sampler_info,
+                          nullptr,
+                          &debug_atmospheric_scattering_lut_image_slice_sampler);
+    if (err)
+        throw std::runtime_error("Failed to create VK sampler.");
+
+    // Create descriptors.
+    for (uint32_t i = 0; i < debug_atmospheric_scattering_lut_image->get_array_layers(); i++)
+    {
+        std::array<VkDescriptorImageInfo, 1> desc_img_infos{
+            VkDescriptorImageInfo{
+                .sampler = debug_atmospheric_scattering_lut_image_slice_sampler,
+                .imageView =
+                    debug_atmospheric_scattering_lut_image->get_image_view_of_array_layer(i),
+                .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            },
+        };
+
+        // Descriptor layouts.
+        if (i == 0)
+        {
+            using Descriptor_type_info = Graphics::Impl::Descriptor_type_info;
+
+            debug_atmospheric_scattering_lut_image_slice_descriptor_layout =
+                build_descriptor_layout(
+                    {
+                        { 0,
+                          Descriptor_type_info{
+                              .descriptor_type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                          } },
+                    },
+                    VK_SHADER_STAGE_FRAGMENT_BIT,
+                    0);
+        }
+
+        // Descriptor.
+        debug_atmospheric_scattering_lut_image_slice_descriptors.emplace_back(
+            global_descriptor_allocator.allocate(
+                debug_atmospheric_scattering_lut_image_slice_descriptor_layout));
+
+        std::array<VkWriteDescriptorSet, 1> imgs_writes{
+            VkWriteDescriptorSet{
+                .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                .dstSet = debug_atmospheric_scattering_lut_image_slice_descriptors.back(),
+                .dstBinding = 0,
+                .descriptorCount = 1,
+                .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                .pImageInfo = desc_img_infos.data(),
+            },
+        };
+        vkUpdateDescriptorSets(gfx.device, imgs_writes.size(), imgs_writes.data(), 0, nullptr);
+    }
+}
+
 
 void Graphics::Impl::init_vulkan_instance()
 {
@@ -621,7 +712,8 @@ void Graphics::Impl::init_vulkan_build_device()
     // Double check physical device limits.
     auto const& gpu_limits{ gfx.physical_device_properties.limits };
     if (gpu_limits.maxDescriptorSetSampledImages < k_texture_entry_budget ||
-        gpu_limits.maxDescriptorSetSamplers < k_texture_entry_budget)
+        gpu_limits.maxDescriptorSetSamplers < k_texture_entry_budget ||
+        gpu_limits.maxComputeWorkGroupInvocations < k_compute_workgroup_invoc_budget)
     {
         BT_ERROR("GPU physical device limits are not met. Aborting.");
         throw std::runtime_error("Limits not met.");
@@ -1060,6 +1152,9 @@ void Graphics::Impl::init_vulkan_create_descriptors()
 
     global_descriptor_allocator.init_pool(gfx.device, gfx.allocator, 10, std::move(sizes));
 
+    // Create texture descriptor for atmos LUT debug view.
+    create_debug_atmospheric_scattering_lut_texture_descriptors();
+
     // Create shadow atlas texture descriptor.
     create_shadow_atlas_texture_descriptor();
 }
@@ -1117,19 +1212,14 @@ void Graphics::Impl::destroy_vulkan()
         combined_deformed_model.vertex_index_buffer.destroy();
     }
 
-    for (auto& render_view : render_views)
+    for (size_t i = 0; i < render_views.size(); i++)
     {
-        render_view.color_image.teardown();
-        render_view.depth_image.teardown();
-        render_view.destination_image.teardown();
+        Vk_Image::Allocated_image::teardown_render_view_size_based_images(i);
     }
+    Vk_Image::Allocated_image::teardown_render_view_size_based_images(-1);  // non render view imgs
+
     vkDestroySampler(gfx.device, render_view_imgui_image_sampler, nullptr);
-
-    clouds_image.teardown();
-    ui_image.teardown();
-
-    shadow_atlas_texture_image.teardown();
-    shadow_atlas_depth_image.teardown();
+    vkDestroySampler(gfx.device, debug_atmospheric_scattering_lut_image_slice_sampler, nullptr);
     vkDestroySampler(gfx.device, shadow_atlas_texture_image_sampler, nullptr);
 
     for (auto desc_layout : built_descriptor_layouts)
@@ -1146,6 +1236,8 @@ void Graphics::Impl::destroy_vulkan()
         frame.graphics_queue_command_buffer.tracy_vk_ctx_destroy();
     #endif // TRACY_ENABLE
     }
+
+    Shader::destroy_built_pipelines(gfx.device);
 
     vmaDestroyAllocator(gfx.allocator);
 
@@ -1602,7 +1694,7 @@ void Graphics::Impl::create_shadow_atlas_texture_descriptor()
 {
     VkResult err;
 
-    constexpr VkExtent2D k_atlas_extent{ 4096, 4096 };
+    constexpr Vk_Image::Allocated_image::Image_extent_2d k_atlas_extent{ 4096, 4096 };
 
     // Create shadow atlas texture.
     shadow_atlas_texture_image = Vk_Image::Allocated_image::create_image_2d(
@@ -1633,7 +1725,7 @@ void Graphics::Impl::create_shadow_atlas_texture_descriptor()
     std::array<VkDescriptorImageInfo, 1> desc_img_infos{
         VkDescriptorImageInfo{
             .sampler = shadow_atlas_texture_image_sampler,
-            .imageView = shadow_atlas_texture_image.get_image_view(),
+            .imageView = shadow_atlas_texture_image->get_image_view(),
             .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
         },
     };
@@ -1825,6 +1917,24 @@ void Graphics::Impl::poll_input_events()
     glfwPollEvents();  // @NOTE: @THEA: this can crash from discord screen share if the width of the window is negative!!!
 }
 
+void Graphics::Impl::whole_window_single_render_view(
+    std::vector<Render_view_size>& out_rend_view_sizes)
+{
+    if (out_rend_view_sizes.size() < 1)
+        out_rend_view_sizes.resize(1);
+
+    constexpr bool k_use_retina_dpi{ false };
+    if constexpr (k_use_retina_dpi)
+    {
+        out_rend_view_sizes[0].width = gfx.swapchain_extent.width;
+        out_rend_view_sizes[0].height = gfx.swapchain_extent.height;
+    }
+    else
+    {
+        glfwGetWindowSize(window, &out_rend_view_sizes[0].width, &out_rend_view_sizes[0].height);
+    }
+}
+
 void Graphics::Impl::build_imgui_contents(Camera_internal& camera,
                                           float_t delta_time,
                                           std::vector<Render_view_size>& out_rend_view_sizes)
@@ -1834,14 +1944,22 @@ void Graphics::Impl::build_imgui_contents(Camera_internal& camera,
     ImGui::NewFrame();
     ImGuizmo::BeginFrame();
 
-    editor_content::Render_view_image_content render_view_image_content;
+    editor_content::Render_view_image_content render_view_image_content{
+        .request_debug_atmospheric_scattering_slice_image_copy_next_frame =
+            request_debug_atmospheric_scattering_slice_image_copy_next_frame,
+    };
+
     render_view_image_content.content_image_descriptors.reserve(render_views.size());
     for (auto const& rv : render_views)
     {
         render_view_image_content.content_image_descriptors.emplace_back(
             rv.imgui_destination_image_descriptor);
     }
+
     render_view_image_content.shadow_atlas_image_descriptor = shadow_atlas_texture_descriptor_set;
+
+    render_view_image_content.debug_atmospheric_scattering_lut_image_slice_descriptors =
+        debug_atmospheric_scattering_lut_image_slice_descriptors;
 
     editor_content::build_content(load_cam_orient_settings_flag,
                                   settings,
@@ -1859,6 +1977,19 @@ void Graphics::Impl::build_imgui_contents(Camera_internal& camera,
     ImGui::Render();
 }
 
+void Graphics::Impl::build_imgui_contents_perf_monitor()
+{
+    ImGui_ImplVulkan_NewFrame();
+    ImGui_ImplGlfw_NewFrame();
+    ImGui::NewFrame();
+    ImGuizmo::BeginFrame();
+
+    editor_content::build_content_perf_monitor(info_hook_struct);
+
+    // Convert to render instructions.
+    ImGui::Render();
+}
+
 bool Graphics::Impl::check_render_view_sizes_changed(
     std::vector<Render_view_size> const& rend_view_sizes) const
 {
@@ -1867,8 +1998,8 @@ bool Graphics::Impl::check_render_view_sizes_changed(
     
     for (size_t i = 0; i < rend_view_sizes.size(); i++)
     {
-        if (rend_view_sizes[i].width != render_views[i].color_image.get_extent().width ||
-            rend_view_sizes[i].height != render_views[i].color_image.get_extent().height)
+        if (rend_view_sizes[i].width != render_views[i].color_image->get_extent().width ||
+            rend_view_sizes[i].height != render_views[i].color_image->get_extent().height)
             return true;
     }
 
@@ -1877,6 +2008,8 @@ bool Graphics::Impl::check_render_view_sizes_changed(
 
 void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& rend_view_sizes)
 {
+    Vk_Image::Allocated_image::set_render_view_sizes(rend_view_sizes);  // propagate
+
     bool is_gpu_idle{ false };  // Wait until GPU idle if any mutation.
     auto ensure_gpu_idle_fn = [this, &is_gpu_idle]() {
         if (!is_gpu_idle)
@@ -1917,11 +2050,9 @@ void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& 
     {
         ensure_gpu_idle_fn();
 
-        auto& render_view{ render_views[i] };
-        render_view.color_image.teardown();
-        render_view.depth_image.teardown();
-        render_view.destination_image.teardown();
-        ImGui_ImplVulkan_RemoveTexture(render_view.imgui_destination_image_descriptor);
+        Vk_Image::Allocated_image::teardown_render_view_size_based_images(i);
+
+        ImGui_ImplVulkan_RemoveTexture(render_views[i].imgui_destination_image_descriptor);
     }
 
     // Disable buffer deletion check (since moving from the container resizing).
@@ -1955,75 +2086,97 @@ void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& 
 
         if (i < prev_render_views_size)
         {
-            if (rend_view_size.width == render_view.color_image.get_extent().width &&
-                rend_view_size.height == render_view.color_image.get_extent().height)
+            if (rend_view_size.width == render_view.color_image->get_extent().width &&
+                rend_view_size.height == render_view.color_image->get_extent().height)
                 continue;  // Skip this image since nothing has changed.
 
             // Destroy image since this has changed.
             ensure_gpu_idle_fn();
-            render_view.color_image.teardown();
-            render_view.depth_image.teardown();
-            render_view.destination_image.teardown();
+
+            Vk_Image::Allocated_image::update_render_view_size_based_images(i);
+
             ImGui_ImplVulkan_RemoveTexture(render_view.imgui_destination_image_descriptor);
+
+            render_view.imgui_destination_image_descriptor =
+                ImGui_ImplVulkan_AddTexture(render_view_imgui_image_sampler,
+                                            render_view.destination_image->get_image_view(),
+                                            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        }
+
+        // Initialize render view images.
+        if (render_view.render_view_idx == -1)
+        {
+            render_view.render_view_idx = i;
+
+            Vk_Image::Allocated_image::Image_extent_2d const full_res_extent{
+                .width = 1,
+                .height = 1,
+                .rel_to_size_of_rend_view_idx = render_view.render_view_idx
+            };
+
+            render_view.color_image = Vk_Image::Allocated_image::create_image_2d(
+                VK_FORMAT_R16G16B16A16_SFLOAT,
+                full_res_extent,
+                VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                    VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                    VK_IMAGE_USAGE_STORAGE_BIT |
+                    VK_IMAGE_USAGE_SAMPLED_BIT |  // For ImGui render view sampling.
+                    VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
+
+            render_view.depth_image =
+                Vk_Image::Allocated_image::create_image_depth_buffer(full_res_extent);
+
+            render_view.destination_image = Vk_Image::Allocated_image::create_image_2d(
+                gfx.swapchain_image_format,
+                full_res_extent,
+                VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_STORAGE_BIT |
+                    VK_IMAGE_USAGE_SAMPLED_BIT  // For ImGui render view sampling.
+            );
+
+            render_view.imgui_destination_image_descriptor =
+                ImGui_ImplVulkan_AddTexture(render_view_imgui_image_sampler,
+                                            render_view.destination_image->get_image_view(),
+                                            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            BT::date_deadline(2026, 12, 25);  // @TODO: refactor to think about how to update descriptors like this!!
 
             if (i == 0)
             {
-                // Destroy clouds image since this has changed.
-                clouds_image.teardown();
+                Vk_Image::Allocated_image::Image_extent_2d const half_res_extent{
+                    .width = 0.5,
+                    .height = 0.5,
+                    .rel_to_size_of_rend_view_idx = render_view.render_view_idx
+                };
 
-                // Destroy UI image since this has changed.
-                ui_image.teardown();
+                // Create clouds image.
+                clouds_image = Vk_Image::Allocated_image::create_image_2d(
+                    VK_FORMAT_R16G16B16A16_SFLOAT,
+                    half_res_extent,
+                    VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT);
+
+                // Create volumetric fog ping pong images.
+                Vk_Image::Allocated_image::Image_extent_3d const twelfth_res_extent{
+                    .width = (1.0 / 12.0),  // 1920x1080 becomes 160x90x64
+                    .height = (1.0 / 12.0),
+                    .depth = 64,
+                    .rel_to_size_of_rend_view_idx = render_view.render_view_idx
+                };
+
+                volumetric_fog_per_depth_slice_image = Vk_Image::Allocated_image::create_image_3d(
+                    VK_FORMAT_R16G16B16A16_SFLOAT,
+                    twelfth_res_extent,
+                    VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT);
+
+                volumetric_fog_propagated_image = Vk_Image::Allocated_image::create_image_3d(
+                    VK_FORMAT_R16G16B16A16_SFLOAT,
+                    twelfth_res_extent,
+                    VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT);
+
+                // Create UI image.
+                ui_image = Vk_Image::Allocated_image::create_image_2d(
+                    VK_FORMAT_R8G8B8A8_UNORM,
+                    full_res_extent,
+                    VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
             }
-        }
-
-        // HDR draw image.
-        render_view.render_view_idx = i;
-
-        VkExtent2D extent{
-            .width = static_cast<uint32_t>(rend_view_size.width),
-            .height = static_cast<uint32_t>(rend_view_size.height),
-        };
-
-        render_view.color_image = Vk_Image::Allocated_image::create_image_2d(
-            VK_FORMAT_R16G16B16A16_SFLOAT,
-            extent,
-            VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
-                VK_IMAGE_USAGE_TRANSFER_DST_BIT |
-                VK_IMAGE_USAGE_STORAGE_BIT |
-                VK_IMAGE_USAGE_SAMPLED_BIT |  // For ImGui render view sampling.
-                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
-
-        render_view.depth_image = Vk_Image::Allocated_image::create_image_depth_buffer(extent);
-
-        render_view.destination_image = Vk_Image::Allocated_image::create_image_2d(
-            gfx.swapchain_image_format,
-            extent,
-            VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
-                VK_IMAGE_USAGE_STORAGE_BIT |
-                VK_IMAGE_USAGE_SAMPLED_BIT  // For ImGui render view sampling.
-        );
-
-        render_view.imgui_destination_image_descriptor =
-            ImGui_ImplVulkan_AddTexture(render_view_imgui_image_sampler,
-                                        render_view.destination_image.get_image_view(),
-                                        VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-
-        if (i == 0)
-        {
-            VkExtent2D const half_res_extent{ std::max(1u, extent.width / 2),
-                                              std::max(1u, extent.height / 2) };
-
-            // Create clouds image.
-            clouds_image = Vk_Image::Allocated_image::create_image_2d(
-                VK_FORMAT_R16G16B16A16_SFLOAT,
-                half_res_extent,
-                VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT);
-
-            // Create UI image.
-            ui_image = Vk_Image::Allocated_image::create_image_2d(
-                VK_FORMAT_R8G8B8A8_UNORM,
-                extent,
-                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
         }
     }
     if (render_views.empty())
@@ -2218,6 +2371,15 @@ void Graphics::Impl::set_directional_light(vec3 const direction,
                   light_data.directional_shadow_split_band_widths);
 }
 
+void Graphics::Impl::get_directional_light_direction(vec3 out_direction) const
+{
+    auto const& light_data{ *static_cast<gpu_type::Lighting_data*>(
+        const_cast<Impl*>(this)->get_current_frame().lighting_data_buffer.get_p_mapped_data()) };
+
+    glm_vec3_copy(const_cast<float_t*>(light_data.directional_light.direction_xyz_intensity_w),
+                  out_direction);
+}
+
 void Graphics::Impl::clear_point_light_list()
 {
     auto& light_data{ *static_cast<gpu_type::Lighting_data*>(
@@ -2308,6 +2470,11 @@ void Graphics::Impl::set_render_object_per_instance_data(
 
         per_inst_data_ptr++;  // Increment to next instance.
     }
+}
+
+bool Graphics::Impl::is_requesting_debug_atmospheric_scattering_slice_image_copy_next_frame() const
+{
+    return request_debug_atmospheric_scattering_slice_image_copy_next_frame;
 }
 
 bool Graphics::Impl::start_next_frame()
@@ -2449,7 +2616,8 @@ void Graphics::Impl::end_rendering()
 void Graphics::Impl::blit_image(Vk_Image::Image& from_image,
                                 VkExtent3D from_extent,
                                 Vk_Image::Image& to_image,
-                                VkExtent3D to_extent)
+                                VkExtent3D to_extent,
+                                bool const use_linear_filter)
 {
     auto cmd{ get_current_frame().graphics_queue_command_buffer.get() };
 
@@ -2508,10 +2676,48 @@ void Graphics::Impl::blit_image(Vk_Image::Image& from_image,
         .dstImageLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
         .regionCount = 1,
         .pRegions = &blit_region,
-        .filter = VK_FILTER_NEAREST,
+        .filter = (use_linear_filter ? VK_FILTER_LINEAR : VK_FILTER_NEAREST),
     };
 
     vkCmdBlitImage2(cmd, &blit_info);
+}
+
+void Graphics::Impl::copy_image(Vk_Image::Image& from_image,
+                                VkExtent3D extent,
+                                Vk_Image::Image& to_image)
+{
+    auto cmd{ get_current_frame().graphics_queue_command_buffer.get() };
+
+    Vk_Image::Image::transition_to(cmd,
+                                   { { &from_image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL },
+                                     { &to_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL } });
+
+    // Copy image.
+    VkImageCopy copy_region{
+        .srcSubresource{
+            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+            .mipLevel = 0,
+            .baseArrayLayer = 0,
+            .layerCount = 1,
+        },
+        .srcOffset{ 0, 0, 0 },
+        .dstSubresource{
+            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+            .mipLevel = 0,
+            .baseArrayLayer = 0,
+            .layerCount = extent.depth,
+        },
+        .dstOffset{ 0, 0, 0 },
+        .extent = extent,
+    };
+
+    vkCmdCopyImage(cmd,
+                   from_image.get(),
+                   VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                   to_image.get(),
+                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                   1,
+                   &copy_region);
 }
 
 void Graphics::Impl::render_imgui()

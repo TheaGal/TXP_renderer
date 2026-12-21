@@ -70,4 +70,11 @@ struct Vertex_skin_data
 };
 static_assert(offsetof(Vertex_skin_data, weights) % k_vec4_alignment == 0);
 
+/// Vertex for sprites.
+struct Sprite_vertex
+{
+    vec3 position;
+    vec2 uv;
+};
+
 }  // namespace TXP

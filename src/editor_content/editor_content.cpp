@@ -598,12 +598,36 @@ void imgui_render_console_window()
 }
 
 /// .
-void imgui_performance_timers(Information_hook_struct const& info_hook_struct)
+void imgui_performance_timers(Information_hook_struct const& info_hook_struct,
+                              bool const as_overlay)
 {
     float_t latest_perf_time_gpu_sample;
 
-    ImGui::SetNextWindowSize(ImVec2(300, 300), ImGuiCond_FirstUseEver);
-    if (ImGui::Begin("Performance timers"))
+    if (!as_overlay)
+    {
+        ImGui::SetNextWindowSize(ImVec2(300, 300), ImGuiCond_FirstUseEver);
+    }
+    else
+    {
+        constexpr float_t k_padding{ 10 };
+        auto const& mv{ *ImGui::GetMainViewport() };
+
+        ImVec2 const window_pos{ mv.WorkPos.x + mv.WorkSize.x - k_padding,
+                                 mv.WorkPos.y + k_padding };
+
+        ImGui::SetNextWindowPos(window_pos, ImGuiCond_Always, ImVec2(1, 0));
+        ImGui::SetNextWindowViewport(mv.ID);
+        ImGui::SetNextWindowBgAlpha(0.75f);
+    }
+
+    if (ImGui::Begin(!as_overlay ? "Performance timers" : "##perf_timers_as_overlay_window",
+                     nullptr,
+                     as_overlay
+                         ? (ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove |
+                            ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+                            ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoNav |
+                            ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs)
+                         : 0))
     {
         for (uint32_t i = 0; i < NUM_PERF_TIME_TYPES; i++)
         {
@@ -751,9 +775,9 @@ void imgui_render_graph_resources_window_content(
     if (!s_show_rend_grph_res_window)
         return;
 
-    ImGui::Begin("Render graph resources");
+    ImGui::Begin("Render graph resources", &s_show_rend_grph_res_window);
 
-    if (ImGui::CollapsingHeader("HDR image"))
+    if (ImGui::CollapsingHeader("HDR image", ImGuiTreeNodeFlags_DefaultOpen))
     {
     #if TXP_GFX_BACKEND_VULKAN
         ImGui::Text("TODO");
@@ -762,10 +786,40 @@ void imgui_render_graph_resources_window_content(
     #endif  // TXP_GFX_BACKEND_VULKAN
     }
 
-    if (ImGui::CollapsingHeader("Shadow atlas"))
+    if (ImGui::CollapsingHeader("Shadow atlas", ImGuiTreeNodeFlags_DefaultOpen))
     {
     #if TXP_GFX_BACKEND_VULKAN
-        ImGui::Image((ImTextureRef)image_content.shadow_atlas_image_descriptor, ImVec2(512, 512));
+        ImGui::Image((ImTextureRef)image_content.shadow_atlas_image_descriptor, ImVec2(256, 256));
+    #endif  // TXP_GFX_BACKEND_VULKAN
+    }
+
+    if (ImGui::CollapsingHeader("Atmospheric scattering LUT", ImGuiTreeNodeFlags_DefaultOpen))
+    {
+    #if TXP_GFX_BACKEND_VULKAN
+        ImGui::Text("%s",
+                    "WARNING: viewing this image adds a little extra overhead (transition + copy)");
+
+        image_content.request_debug_atmospheric_scattering_slice_image_copy_next_frame = true;
+
+        uint32_t idx{ 0 };
+        for (auto descriptor :
+             image_content.debug_atmospheric_scattering_lut_image_slice_descriptors)
+        {
+            constexpr uint32_t k_elems_per_row{ 4 };
+            if (idx % k_elems_per_row == 0)
+            {
+                ImGui::Separator();
+                ImGui::Text("atmos_scat_lut[%u:%u]", idx, idx + k_elems_per_row - 1);
+            }
+            else
+            {
+                ImGui::SameLine();
+            }
+
+            ImGui::Image((ImTextureRef)descriptor, ImVec2(128, 32));
+
+            idx++;
+        }
     #endif  // TXP_GFX_BACKEND_VULKAN
     }
 
@@ -1007,7 +1061,7 @@ void editor_content::build_content(bool const load_cam_orient_settings,
                                   out_rend_view_sizes);
 
     imgui_render_console_window();
-    imgui_performance_timers(info_hook_struct);
+    imgui_performance_timers(info_hook_struct, false);
 
     if (s_editor_mode == EDITOR_MODE_ANIM_FRAME_ACTION)
         anim_frame_action_editor_content(false, s_disable_mode_switch_flag, delta_time);
@@ -1018,6 +1072,11 @@ void editor_content::build_content(bool const load_cam_orient_settings,
     imgui_debug_printable_info_data();
     imgui_render_graph_resources_window_content(render_view_image_content);
     imgui_demo_window_content(input_handler);
+}
+
+void editor_content::build_content_perf_monitor(Information_hook_struct const& info_hook_struct)
+{
+    imgui_performance_timers(info_hook_struct, true);
 }
 
 }  // namespace TXP
