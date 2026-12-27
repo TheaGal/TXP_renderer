@@ -55,6 +55,11 @@ static_assert(offsetof(Debug_line, color2) % k_vec4_alignment == 0);
 /// Submits one debug line for a certain amount of time.
 void emplace_debug_line(Debug_line&& line, float_t timeout);
 
+/// Submits a set of debug lines for a grid for a certain amount of time.
+void emplace_debug_line_based_grid(vec3 const origin,
+                                   float_t const rot_euler_y,
+                                   float_t timeout);
+
 /// Emplaces a capsule made up of a bunch of debug lines in a batch into the pool. Only one color
 /// param is provided for consistency.
 ///
@@ -66,6 +71,9 @@ void emplace_debug_line_based_capsule(vec3 const origin_a,
                                       float_t radius,
                                       vec4 const color,
                                       float_t timeout);
+
+/// Updates timeout times and swap buffers.
+void update_debug_render_jobs_threadsafe(float_t delta_time);
 
 } // namespace debug
 } // namespace TXP

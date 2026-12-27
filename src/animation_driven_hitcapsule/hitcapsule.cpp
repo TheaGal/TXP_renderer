@@ -85,7 +85,7 @@ void TXP::Hitcapsule::emplace_debug_render_repr(vec4 color) const
 #if BT_HITCAPSULE_DEBUG_RENDER_REPRESENTATION_LONG_HOLD
         0.5f);
 #else
-        0.03f);
+        0);
 #endif
 }
 
@@ -432,7 +432,7 @@ bool TXP::Hitcapsule_group_overlap_solver::check_broad_phase_hitcapsule_pair(
         #if BT_HITCAPSULE_DEBUG_RENDER_REPRESENTATION_LONG_HOLD
             0.5f);
         #else
-            0.03f);
+            0);
         #endif
 
         debug::emplace_debug_line_based_capsule(
@@ -443,7 +443,7 @@ bool TXP::Hitcapsule_group_overlap_solver::check_broad_phase_hitcapsule_pair(
         #if BT_HITCAPSULE_DEBUG_RENDER_REPRESENTATION_LONG_HOLD
             0.5f);
         #else
-            0.03f);
+            0);
         #endif
 
         #endif  // 0
@@ -637,7 +637,7 @@ bool TXP::Hitcapsule_group_overlap_solver::check_narrow_phase_hitcapsule_pair(
         #if BT_HITCAPSULE_DEBUG_RENDER_REPRESENTATION_LONG_HOLD
             0.5f);
         #else
-            0.03f);
+            0);
         #endif
 
         debug::emplace_debug_line_based_capsule(
@@ -648,7 +648,7 @@ bool TXP::Hitcapsule_group_overlap_solver::check_narrow_phase_hitcapsule_pair(
         #if BT_HITCAPSULE_DEBUG_RENDER_REPRESENTATION_LONG_HOLD
             0.5f);
         #else
-            0.03f);
+            0);
         #endif
     }
 

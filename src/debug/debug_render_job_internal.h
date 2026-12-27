@@ -31,9 +31,6 @@ struct Debug_line_vertex
     }
 };
 
-/// Updates times and sorts lines.
-void tick_debug_render_jobs(float_t delta_time);
-
 /// Calculates the number of debug lines to draw.
 size_t calc_num_debug_lines();
 

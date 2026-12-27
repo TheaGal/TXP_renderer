@@ -2137,7 +2137,7 @@ void Graphics::Impl::set_render_view_sizes(std::vector<Render_view_size> const& 
                 ImGui_ImplVulkan_AddTexture(render_view_imgui_image_sampler,
                                             render_view.destination_image->get_image_view(),
                                             VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-            BT::date_deadline(2026, 12, 25);  // @TODO: refactor to think about how to update descriptors like this!!
+            BT::date_deadline(2026, 12, 27);  // @TODO: refactor to think about how to update descriptors like this!!
 
             if (i == 0)
             {
@@ -2247,7 +2247,7 @@ void Graphics::Impl::set_directional_light(vec3 const direction,
                 glm_vec4_copy(color, line.color1);
                 glm_vec4_copy(line.color1, line.color2);
 
-                debug::emplace_debug_line(std::move(line), 0.03f);
+                debug::emplace_debug_line(std::move(line), 0);
             }
 
             {
@@ -2257,7 +2257,7 @@ void Graphics::Impl::set_directional_light(vec3 const direction,
                 glm_vec4_copy(color, line.color1);
                 glm_vec4_copy(line.color1, line.color2);
 
-                debug::emplace_debug_line(std::move(line), 0.03f);
+                debug::emplace_debug_line(std::move(line), 0);
             }
 
             {
@@ -2267,7 +2267,7 @@ void Graphics::Impl::set_directional_light(vec3 const direction,
                 glm_vec4_copy(color, line.color1);
                 glm_vec4_copy(line.color1, line.color2);
 
-                debug::emplace_debug_line(std::move(line), 0.03f);
+                debug::emplace_debug_line(std::move(line), 0);
             }
         }
     };

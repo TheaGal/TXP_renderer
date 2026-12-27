@@ -9,6 +9,7 @@
 #include "mutex_wrapper/mutex_wrapper.h"
 #include "txp_renderer/types.h"
 
+#include <cmath>
 #include <set>
 #include <string>
 #include <tracy/Tracy.hpp>
@@ -136,6 +137,72 @@ void emplace_debug_line_internal(Debug_line_info_collection& dbg_line_info_coll,
 void debug::emplace_debug_line(Debug_line&& line, float_t timeout)
 {
     emplace_debug_line_internal(*g_dbg_line_info_coll.scoped_lock(), std::move(line), timeout);
+}
+
+void debug::emplace_debug_line_based_grid(vec3 const origin,
+                                          float_t const rot_euler_y,
+                                          float_t timeout)
+{   // Calculate basis vectors.
+    vec3s basis_x{ 1.0f, 0.0f, 0.0f };
+    vec3s basis_y{ 0.0f, 1.0f, 0.0f };
+    vec3s basis_z{ 0.0f, 0.0f, 1.0f };
+
+    mat4 rot_mat;
+    glm_euler_yxz(vec3{ 0, rot_euler_y, 0 }, rot_mat);
+
+    glm_mat4_mulv3(rot_mat, basis_x.raw, 1, basis_x.raw);
+    glm_mat4_mulv3(rot_mat, basis_y.raw, 1, basis_y.raw);
+    glm_mat4_mulv3(rot_mat, basis_z.raw, 1, basis_z.raw);
+
+    vec3 origin_rounded{ std::roundf(origin[0]), std::roundf(origin[1]), std::roundf(origin[2]) };
+
+    // Emplace lines.
+    auto dbg_line_info_coll{ g_dbg_line_info_coll.scoped_lock() };
+
+    for (int32_t i = -10; i <= 10; i++)
+    {
+        static vec4 k_gray_color{ 0.1, 0.1, 0.1, 1 };
+
+        {   // X axis line
+            Debug_line line;
+
+            glm_vec3_copy(origin_rounded, line.pos1);
+            glm_vec3_copy(origin_rounded, line.pos2);
+            glm_vec3_muladds(basis_x.raw, -10, line.pos1);
+            glm_vec3_muladds(basis_x.raw, 10, line.pos2);
+            glm_vec3_muladds(basis_z.raw, i, line.pos1);
+            glm_vec3_muladds(basis_z.raw, i, line.pos2);
+
+            glm_vec4_copy(i != 0 ? k_gray_color : vec4{ 0.5, 0.25, 0.25, 1 }, line.color1);
+            glm_vec4_copy(i != 0 ? k_gray_color : vec4{ 1, 0, 0, 1 }, line.color2);
+            emplace_debug_line_internal(*dbg_line_info_coll, std::move(line), timeout);
+        }
+        {   // Z axis line
+            Debug_line line;
+
+            glm_vec3_copy(origin_rounded, line.pos1);
+            glm_vec3_copy(origin_rounded, line.pos2);
+            glm_vec3_muladds(basis_z.raw, -10, line.pos1);
+            glm_vec3_muladds(basis_z.raw, 10, line.pos2);
+            glm_vec3_muladds(basis_x.raw, i, line.pos1);
+            glm_vec3_muladds(basis_x.raw, i, line.pos2);
+
+            glm_vec4_copy(i != 0 ? k_gray_color : vec4{ 0.25, 0.25, 0.5, 1 }, line.color1);
+            glm_vec4_copy(i != 0 ? k_gray_color : vec4{ 0, 0, 1, 1 }, line.color2);
+            emplace_debug_line_internal(*dbg_line_info_coll, std::move(line), timeout);
+        }
+    }
+
+    {   // Y axis line
+        Debug_line line;
+        glm_vec3_copy(origin_rounded, line.pos1);
+        glm_vec3_copy(origin_rounded, line.pos2);
+        glm_vec3_muladds(basis_y.raw, -1, line.pos1);
+        glm_vec3_muladds(basis_y.raw, 1, line.pos2);
+        glm_vec4_copy(vec4{ 0.25, 0.5, 0.25, 1 }, line.color1);
+        glm_vec4_copy(vec4{ 0, 1, 0, 1 }, line.color2);
+        emplace_debug_line_internal(*dbg_line_info_coll, std::move(line), timeout);
+    }
 }
 
 void debug::emplace_debug_line_based_capsule(vec3 const origin_a,
@@ -297,13 +364,11 @@ void debug::emplace_debug_line_based_capsule(vec3 const origin_a,
     }
 }
 
-
-////////////////////////////////////////////////////////////////////////////////////////////////////
-// Internal functions.
-
-void debug::tick_debug_render_jobs(float_t delta_time)
+void debug::update_debug_render_jobs_threadsafe(float_t delta_time)
 {
     ZoneScoped;
+
+    BT::date_deadline(2027, 1, 25);  // @TODO: WHEN DOING render-simulation loop thread separation, make this a double buffered system!!!!!
 
     auto dbg_line_info_coll{ g_dbg_line_info_coll.scoped_lock() };
 
@@ -324,8 +389,8 @@ void debug::tick_debug_render_jobs(float_t delta_time)
         }
         else
         {
-            // Check if job is expired.
-            if (timeout < 0)
+            // Check if job is expired (immediately expire 0 timeout render jobs).
+            if (timeout <= 0)
             {
                 dbg_line_info_coll->expired_indexes.emplace(i);
             }
@@ -339,6 +404,10 @@ void debug::tick_debug_render_jobs(float_t delta_time)
         i++;
     }
 }
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////
+// Internal functions.
 
 size_t debug::calc_num_debug_lines()
 {

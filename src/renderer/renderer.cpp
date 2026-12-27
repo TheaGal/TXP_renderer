@@ -735,9 +735,6 @@ void Renderer::render_one_frame(float_t delta_time, UI_state* ui_state)
     ////////////////////////////////////////////////////////////////////////////////////////////////
     // Update renderer-timed things.
 
-    // Update debug render jobs.
-    debug::tick_debug_render_jobs(delta_time);
-
     // Update development AFA editor.
     system::_dev_animation_frame_action_editor(m.ecs_registry);
 
