@@ -446,7 +446,8 @@ void imgui_all_scene_editor_windows(
                 bool manipulated{ false };
                 if (ImGuizmo::Manipulate(&manip_trans_cam_view[0][0],
                                          &manip_trans_cam_proj[0][0],
-                                         ImGuizmo::UNIVERSAL,
+                                        //  ImGuizmo::UNIVERSAL,
+                                         ImGuizmo::TRANSLATE | ImGuizmo::ROTATE,
                                          false ? ImGuizmo::WORLD : ImGuizmo::LOCAL,
                                          &manip_trans.transform[0][0]))
                 {

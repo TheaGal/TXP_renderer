@@ -154,44 +154,55 @@ void debug::emplace_debug_line_based_grid(vec3 const origin,
     glm_mat4_mulv3(rot_mat, basis_y.raw, 1, basis_y.raw);
     glm_mat4_mulv3(rot_mat, basis_z.raw, 1, basis_z.raw);
 
-    vec3 origin_rounded{ std::roundf(origin[0]), std::roundf(origin[1]), std::roundf(origin[2]) };
+    vec3 const basis_axes_space_rounded{
+        std::roundf(glm_vec3_dot(basis_x.raw, const_cast<float_t*>(origin))),
+        std::roundf(glm_vec3_dot(basis_y.raw, const_cast<float_t*>(origin))),
+        std::roundf(glm_vec3_dot(basis_z.raw, const_cast<float_t*>(origin)))
+    };
+
+    vec3 origin_rounded;
+    glm_vec3_scale(basis_x.raw, basis_axes_space_rounded[0], origin_rounded);
+    glm_vec3_muladds(basis_y.raw, basis_axes_space_rounded[1], origin_rounded);
+    glm_vec3_muladds(basis_z.raw, basis_axes_space_rounded[2], origin_rounded);
 
     // Emplace lines.
     auto dbg_line_info_coll{ g_dbg_line_info_coll.scoped_lock() };
 
-    for (int32_t i = -10; i <= 10; i++)
-    {
-        static vec4 k_gray_color{ 0.1, 0.1, 0.1, 1 };
+    constexpr int32_t k_grid_extent{ 10 };
+    static vec4 k_gray_color{ 0.1, 0.1, 0.1, 1 };
 
-        {   // X axis line
-            Debug_line line;
+    for (int32_t i = -k_grid_extent; i <= k_grid_extent; i++)
+        for (int32_t j = -k_grid_extent; j <= k_grid_extent; j++)
+        {
+            if (i < k_grid_extent)
+            {   // X axis line
+                Debug_line line;
 
-            glm_vec3_copy(origin_rounded, line.pos1);
-            glm_vec3_copy(origin_rounded, line.pos2);
-            glm_vec3_muladds(basis_x.raw, -10, line.pos1);
-            glm_vec3_muladds(basis_x.raw, 10, line.pos2);
-            glm_vec3_muladds(basis_z.raw, i, line.pos1);
-            glm_vec3_muladds(basis_z.raw, i, line.pos2);
+                glm_vec3_copy(origin_rounded, line.pos1);
+                glm_vec3_muladds(basis_x.raw, i, line.pos1);
+                glm_vec3_muladds(basis_z.raw, j, line.pos1);
 
-            glm_vec4_copy(i != 0 ? k_gray_color : vec4{ 0.5, 0.25, 0.25, 1 }, line.color1);
-            glm_vec4_copy(i != 0 ? k_gray_color : vec4{ 1, 0, 0, 1 }, line.color2);
-            emplace_debug_line_internal(*dbg_line_info_coll, std::move(line), timeout);
+                glm_vec3_add(line.pos1, basis_x.raw, line.pos2);
+
+                glm_vec4_copy(k_gray_color, line.color1);
+                glm_vec4_copy(vec4{ 1, 0, 0, 1 }, line.color2);
+                emplace_debug_line_internal(*dbg_line_info_coll, std::move(line), timeout);
+            }
+            if (j < k_grid_extent)
+            {   // Z axis line
+                Debug_line line;
+
+                glm_vec3_copy(origin_rounded, line.pos1);
+                glm_vec3_muladds(basis_x.raw, i, line.pos1);
+                glm_vec3_muladds(basis_z.raw, j, line.pos1);
+
+                glm_vec3_add(line.pos1, basis_z.raw, line.pos2);
+
+                glm_vec4_copy(k_gray_color, line.color1);
+                glm_vec4_copy(vec4{ 0, 0, 1, 1 }, line.color2);
+                emplace_debug_line_internal(*dbg_line_info_coll, std::move(line), timeout);
+            }
         }
-        {   // Z axis line
-            Debug_line line;
-
-            glm_vec3_copy(origin_rounded, line.pos1);
-            glm_vec3_copy(origin_rounded, line.pos2);
-            glm_vec3_muladds(basis_z.raw, -10, line.pos1);
-            glm_vec3_muladds(basis_z.raw, 10, line.pos2);
-            glm_vec3_muladds(basis_x.raw, i, line.pos1);
-            glm_vec3_muladds(basis_x.raw, i, line.pos2);
-
-            glm_vec4_copy(i != 0 ? k_gray_color : vec4{ 0.25, 0.25, 0.5, 1 }, line.color1);
-            glm_vec4_copy(i != 0 ? k_gray_color : vec4{ 0, 0, 1, 1 }, line.color2);
-            emplace_debug_line_internal(*dbg_line_info_coll, std::move(line), timeout);
-        }
-    }
 
     {   // Y axis line
         Debug_line line;
@@ -199,7 +210,7 @@ void debug::emplace_debug_line_based_grid(vec3 const origin,
         glm_vec3_copy(origin_rounded, line.pos2);
         glm_vec3_muladds(basis_y.raw, -1, line.pos1);
         glm_vec3_muladds(basis_y.raw, 1, line.pos2);
-        glm_vec4_copy(vec4{ 0.25, 0.5, 0.25, 1 }, line.color1);
+        glm_vec4_copy(k_gray_color, line.color1);
         glm_vec4_copy(vec4{ 0, 1, 0, 1 }, line.color2);
         emplace_debug_line_internal(*dbg_line_info_coll, std::move(line), timeout);
     }
