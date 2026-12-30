@@ -191,6 +191,8 @@ struct alignas(k_mat4_alignment) Render_object_config
                                                 render_layer,
                                                 model_name,
                                                 transform,
+                                                sub_mesh_name,
+                                                sub_mesh_zero_origin_position,
                                                 material_palette,
                                                 is_deformed);
 };
