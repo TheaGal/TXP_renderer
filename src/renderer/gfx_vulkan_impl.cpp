@@ -2391,7 +2391,7 @@ void Graphics::Impl::clear_point_light_list()
 void Graphics::Impl::add_point_light(vec3 const origin, vec3 const color, float_t intensity)
 {
     // @TODO: add light clustering.
-    BT::date_deadline(2026, 12, 30);
+    BT::date_deadline(2027, 1, 30);
 
     auto& light_data{ *static_cast<gpu_type::Lighting_data*>(
         get_current_frame().lighting_data_buffer.get_p_mapped_data()) };
