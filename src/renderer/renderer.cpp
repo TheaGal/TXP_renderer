@@ -4,7 +4,6 @@
 #include "animation_frame_action/runtime_data_controls.h"
 #include "btdatecheck.h"
 #include "btservice_finder.h"
-#include "bttimer_UNUSED.h"
 #include "camera/camera_internal.h"
 #include "debug/debug_render_job_internal.h"
 #include "editor_content/editor_content.h"
@@ -291,7 +290,7 @@ struct Renderer::Impl
 
                             skeletal_animator.configure_anim_frame_action_controls(
                                 &afa_ctrller_ref,
-                                m.ecs_registry.get<component::Entity_metadata>(ecs_entity).uuid,
+                                ecs_entity,
                                 component_internal::Model_animator::
                                     make_event_queue_create_list_from_anim_frame_action_controls(
                                         afa_ctrller_ref));

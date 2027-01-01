@@ -2,7 +2,6 @@
 
 #include "btglm.h"
 #include "btjson.h"
-#include "btuuid.h"
 
 #include <array>
 #include <cassert>
@@ -152,12 +151,10 @@ namespace component
 struct Entity_metadata
 {
     std::string name;
-    BT::UUID uuid;
 
     NLOHMANN_DEFINE_TYPE_INTRUSIVE_WITH_DEFAULT(
         Entity_metadata,
-        name,
-        uuid
+        name
     );
 };
 

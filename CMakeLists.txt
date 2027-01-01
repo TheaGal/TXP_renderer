@@ -243,8 +243,8 @@ set(MAIN_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/bt_lib/btservice_finder.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/bt_lib/bttimer_UNUSED.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/bt_lib/bttimer_UNUSED.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/bt_lib/btuuid.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/bt_lib/btuuid.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/bt_lib/btuuid_UNUSED.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/bt_lib/btuuid_UNUSED.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/camera/camera.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/camera/camera_internal.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/camera/camera_internal.h

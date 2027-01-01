@@ -66,6 +66,7 @@ namespace
 // Physical device double checks.
 constexpr size_t k_texture_entry_budget{ 1024 * 256 };  // @REF: https://vulkan.gpuinfo.org/displaydevicelimit.php?name=maxPerStageDescriptorSamplers&platform=all
 constexpr size_t k_compute_workgroup_invoc_budget{ 256 };  // @REF: https://vulkan.gpuinfo.org/displaydevicelimit.php?age=recent&apiversion=1.3&name=maxComputeWorkGroupInvocations&platform=all
+constexpr size_t k_max_image_dimension_2d_budget{ 16384 };  // @REF: https://vulkan.gpuinfo.org/displaydevicelimit.php?age=recent&apiversion=1.3&name=maxImageDimension2D&platform=windows
 
 // Helper pointers for GLFW callbacks.
 static TXP::Input::Input_handler* s_input_handler{ nullptr };
@@ -713,7 +714,8 @@ void Graphics::Impl::init_vulkan_build_device()
     auto const& gpu_limits{ gfx.physical_device_properties.limits };
     if (gpu_limits.maxDescriptorSetSampledImages < k_texture_entry_budget ||
         gpu_limits.maxDescriptorSetSamplers < k_texture_entry_budget ||
-        gpu_limits.maxComputeWorkGroupInvocations < k_compute_workgroup_invoc_budget)
+        gpu_limits.maxComputeWorkGroupInvocations < k_compute_workgroup_invoc_budget ||
+        gpu_limits.maxImageDimension2D < k_max_image_dimension_2d_budget)
     {
         BT_ERROR("GPU physical device limits are not met. Aborting.");
         throw std::runtime_error("Limits not met.");

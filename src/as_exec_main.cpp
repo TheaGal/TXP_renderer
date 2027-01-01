@@ -1,4 +1,3 @@
-#include "btuuid.h"
 #define BT_SERVICE_FINDER_IMPLEMENTATION
 #include "btservice_finder.h"  // @TODO: put in public folder.
 #include "entt/entity/registry.hpp"
@@ -16,7 +15,6 @@ int32_t main()
         auto ecs_entity = ecs_registry.create();
 
         auto& meta = ecs_registry.emplace<TXP::component::Entity_metadata>(ecs_entity);
-        meta.uuid = BT::UUID_helper::generate_uuid();
 
         auto& rend_obj_cfg = ecs_registry.emplace<TXP::component::Render_object_config>(ecs_entity);
         rend_obj_cfg.render_layer =
@@ -27,7 +25,6 @@ int32_t main()
         auto ecs_entity = ecs_registry.create();
 
         auto& meta = ecs_registry.emplace<TXP::component::Entity_metadata>(ecs_entity);
-        meta.uuid = BT::UUID_helper::generate_uuid();
 
         auto& rend_obj_cfg = ecs_registry.emplace<TXP::component::Render_object_config>(ecs_entity);
         rend_obj_cfg.render_layer =
@@ -40,7 +37,6 @@ int32_t main()
         auto ecs_entity = ecs_registry.create();
 
         auto& meta = ecs_registry.emplace<TXP::component::Entity_metadata>(ecs_entity);
-        meta.uuid = BT::UUID_helper::generate_uuid();
 
         auto& rend_obj_cfg = ecs_registry.emplace<TXP::component::Render_object_config>(ecs_entity);
         rend_obj_cfg.render_layer =
@@ -53,7 +49,6 @@ int32_t main()
         auto ecs_entity = ecs_registry.create();
 
         auto& meta = ecs_registry.emplace<TXP::component::Entity_metadata>(ecs_entity);
-        meta.uuid = BT::UUID_helper::generate_uuid();
 
         auto& rend_obj_cfg = ecs_registry.emplace<TXP::component::Render_object_config>(ecs_entity);
         rend_obj_cfg.render_layer =
@@ -66,7 +61,6 @@ int32_t main()
         auto ecs_entity = ecs_registry.create();
 
         auto& meta = ecs_registry.emplace<TXP::component::Entity_metadata>(ecs_entity);
-        meta.uuid = BT::UUID_helper::generate_uuid();
 
         auto& rend_obj_cfg = ecs_registry.emplace<TXP::component::Render_object_config>(ecs_entity);
         rend_obj_cfg.render_layer =

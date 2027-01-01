@@ -2,7 +2,6 @@
 
 #include "btglm.h"
 #include "btservice_finder.h"
-#include "btuuid.h"
 #include "editor_state.h"
 #include "entt/entity/registry.hpp"
 #include "render_object/skeletal_animator.h"
@@ -94,7 +93,7 @@ void TXP::system::_dev_animation_frame_action_editor(entt::registry& reg)
                 // Configure anim frame action data.
                 eds.working_model_animator->configure_anim_frame_action_controls(
                     eds.working_afa_ctrls_copy,
-                    BT::UUID_helper::generate_uuid(),  // dummy
+                    entt::null,  // dummy
                     // { { .queue_name = "_dev_afa_editor_master", .default_is_watching = true } });  @THEA: Idk if it should be like this or not.
                     {});
 

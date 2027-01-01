@@ -5,7 +5,6 @@
 #include "btdatecheck.h"
 #include "btglm.h"
 #include "btlogger.h"
-#include "btuuid.h"
 #include "render_model.h"  // for Deformed_model_data_set (@TODO: remove this after moving)
 #include "txp_renderer/animation_driven_hitcapsule/hitcapsule.h"
 #include "txp_renderer/animation_frame_action/runtime_data.h"
@@ -339,7 +338,7 @@ auto TXP::component_internal::Model_animator::
 
 void TXP::component_internal::Model_animator::configure_anim_frame_action_controls(
     anim_frame_action::Runtime_data_controls const* anim_frame_action_controls,
-    BT::UUID resp_entity_uuid,
+    entt::entity resp_entity,
     std::vector<Event_queue_create> const& event_queues)
 {
     // Idk why I put this into a separate method instead of in the constructor but hey, here we are.
@@ -349,7 +348,7 @@ void TXP::component_internal::Model_animator::configure_anim_frame_action_contro
 
     m_anim_frame_action_data.hitcapsule_group_set.replace_and_reregister(
         m_anim_frame_action_controls->data.hitcapsule_group_set_template,
-        resp_entity_uuid);
+        resp_entity);
     m_anim_frame_action_data.hitcapsule_group_set.connect_animator(*this);
 
     // Insert event queues.

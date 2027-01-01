@@ -5,7 +5,7 @@
 #include "btdatecheck.h"
 #include "btlogger.h"
 #include "btservice_finder.h"
-#include "btuuid.h"
+#include "entt/entity/entity.hpp"
 #include "imgui.h"
 #include "misc/cpp/imgui_stdlib.h"
 #include "render_object/skeletal_animator.h"
@@ -17,6 +17,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstddef>
+#include <cstdlib>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
@@ -278,7 +279,7 @@ void TXP::editor_content::anim_frame_action_editor_content(bool enter,
                         .hitcapsule_group_set.replace_and_reregister(
                             anim_frame_action::s_editor_state.working_afa_ctrls_copy->data
                                 .hitcapsule_group_set_template,
-                            BT::UUID_helper::generate_uuid());  // dummy
+                            entt::null);  // dummy
 
                     // Discard changes by loading the same timeline again.
                     s_load_selected_timeline = true;
@@ -1093,7 +1094,7 @@ void TXP::editor_content::anim_frame_action_editor_content(bool enter,
                     Input::Cursor_pos_state prev_cursor_state;
 
                     std::vector<Region> copied_regions;
-                    BT::UUID copied_regions_id;  // just a way to see that the copy has happened.
+                    std::string copied_regions_id;  // just a way to see that the copy has happened.
                 };
                 static Region_selecting s_reg_sel;
 
@@ -1693,7 +1694,7 @@ void TXP::editor_content::anim_frame_action_editor_content(bool enter,
                                                    !s_reg_sel.copied_regions.empty() };
                     bool const can_do_paste_action{ s_reg_sel.sel_state <=
                                                         Region_selecting::SELECTED &&
-                                                    !s_reg_sel.copied_regions_id.is_nil() };
+                                                    !s_reg_sel.copied_regions_id.empty() };
 
                     char const* const main_prompt{
                         is_hovering_over_timeline_region ||
@@ -1720,11 +1721,8 @@ void TXP::editor_content::anim_frame_action_editor_content(bool enter,
                         #endif // defined(__APPLE__)
                             : ""
                     };
-                    std::string const sub_prompt2{
-                        can_do_paste_action
-                            ? BT::UUID_helper::to_pretty_repr(s_reg_sel.copied_regions_id)
-                            : ""
-                    };
+                    std::string const sub_prompt2{ can_do_paste_action ? s_reg_sel.copied_regions_id
+                                                                       : "" };
 
                     ImGui::SetTooltip(main_prompt, sub_prompt0, sub_prompt1, sub_prompt2.c_str());
 
@@ -1784,7 +1782,18 @@ void TXP::editor_content::anim_frame_action_editor_content(bool enter,
                                 s_reg_sel.copied_regions.emplace_back(*region);
                             }
 
-                            s_reg_sel.copied_regions_id = BT::UUID_helper::generate_uuid();
+                            s_reg_sel.copied_regions_id = []() {
+                                std::string my_str(10, '_');
+                                for (char& c : my_str)
+                                {
+                                    constexpr uint32_t k_num_alphabet{ 26 };
+                                    uint8_t const letter_idx = (rand() % (k_num_alphabet * 2));
+                                    c = (letter_idx < k_num_alphabet
+                                             ? 'A' + letter_idx
+                                             : 'a' + (letter_idx - k_num_alphabet));
+                                }
+                                return my_str;
+                            }();
 
                             // Clean up region positions by cropping it to size.
                             uint32_t lowest_row_idx{ std::numeric_limits<uint32_t>::max() };

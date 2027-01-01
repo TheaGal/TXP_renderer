@@ -3,7 +3,6 @@
 #include "animation_frame_action/runtime_data_controls.h"
 #include "animator_template_types.h"
 #include "btglm.h"
-#include "btuuid.h"
 #include "deformed_render_model.h"
 #include "skeletal_animation.h"
 #include "txp_renderer/animation_frame_action/runtime_data.h"
@@ -57,7 +56,7 @@ public:
 
     void configure_anim_frame_action_controls(
         anim_frame_action::Runtime_data_controls const* anim_frame_action_controls,
-        BT::UUID resp_entity_uuid,
+        entt::entity resp_entity,
         std::vector<Event_queue_create> const& event_queues);
 
     std::vector<anim_tmpl_types::Animator_state> const& get_animator_states() const;

@@ -117,7 +117,7 @@ void TXP::Graphics::load_texture_assets(std::string const& texture_asset_dir,
     m_pimpl->create_all_textures_descriptor();
     BT_TRACE("Created all-textures descriptor.");
 
-    BT_INFOF("Loaded textures and descriptor sets in %.2fms", my_timer.calc_delta_time() * 1024.0);
+    BT_INFOF("Loaded textures and descriptor sets in %.2fms", my_timer.calc_delta_time() * 1000.0);
 }
 
 void TXP::Graphics::load_material_palettes(
@@ -187,7 +187,7 @@ void TXP::Graphics::load_model_assets(std::string const& afa_asset_dir,
     BT_INFOF(
         "Loaded model assets (meshes, skins, animations, animators, and anim frame actions) in "
         "%.2fms",
-        my_timer.calc_delta_time() * 1024.0);
+        my_timer.calc_delta_time() * 1000.0);
 }
 
 void TXP::Graphics::build_deformed_combined_model(

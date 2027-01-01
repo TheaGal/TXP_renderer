@@ -1,7 +1,6 @@
 #pragma once
 
 #include "btglm.h"
-#include "btuuid.h"
 
 #include <string>
 #include <map>

@@ -1,13 +1,8 @@
 #include "editor_content.h"
 
-#if TXP_GFX_BACKEND_VULKAN
-#include "backends/imgui_impl_vulkan.h"
-#endif // TXP_GFX_BACKEND_VULKAN
-
 #include "animation_frame_action/editor_state.h"
 #include "btglm.h"
 #include "btlogger.h"
-#include "btuuid.h"
 #include "camera/camera_internal.h"
 #include "debug/debug_printable_info_internal.h"
 #include "editor_content/anim_frame_action_editor_content.h"

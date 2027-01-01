@@ -2,7 +2,7 @@
 
 #include "btglm.h"
 #include "btjson.h"
-#include "btuuid.h"
+#include "entt/entity/fwd.hpp"
 
 #include <string>
 #include <utility>
@@ -126,7 +126,7 @@ class Hitcapsule_group_set
 public:
     ~Hitcapsule_group_set();
 
-    void replace_and_reregister(Hitcapsule_group_set const& other, BT::UUID resp_entity_uuid);
+    void replace_and_reregister(Hitcapsule_group_set const& other, entt::entity resp_entity);
     void unregister_from_overlap_solver();
 
     void connect_animator(component_internal::Model_animator const& animator);
@@ -134,8 +134,8 @@ public:
 
     std::vector<Hitcapsule_group>& get_hitcapsule_groups();
 
-    /// Gets responsible entity UUID.
-    BT::UUID get_resp_entity_uuid() const;
+    /// Gets responsible entity ID.
+    entt::entity get_resp_entity() const;
 
     /// Submits debug render representation of hitcapsule groups.
     void emplace_debug_render_repr() const;
@@ -151,7 +151,7 @@ private:
     std::vector<Hitcapsule_group> m_hitcapsule_grps;
     bool m_is_connected_to_animator{ false };
     bool m_is_registered_in_overlap_solver{ false };
-    BT::UUID m_resp_entity_uuid;  // The entity UUID that is responsible for responding for overlaps.
+    entt::entity m_resp_entity;  // The entity ID that is responsible for responding for overlaps.
 
 public:
     /// Serialization/deserialization.
@@ -162,7 +162,7 @@ public:
 /// the giver and the second UUID is the receiver.
 struct Overlap_result_set
 {
-    using Entity_pair_list = std::vector<std::tuple<BT::UUID, BT::UUID, Hurtcapsule_info>>;
+    using Entity_pair_list = std::vector<std::tuple<entt::entity, entt::entity, Hurtcapsule_info>>;
     Entity_pair_list give_rece_hurt_pairs;
 };
 

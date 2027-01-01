@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <sstream>
 #include <tracy/Tracy.hpp>
 #include <tuple>
 #include <unordered_map>

@@ -3,7 +3,7 @@
 #include "btservice_finder.h"
 #include "btglm.h"
 #include "btlogger.h"
-#include "btuuid.h"
+#include "entt/entity/entity.hpp"
 #include "render_object/skeletal_animator.h"
 #include "txp_renderer/debug/debug_render_job.h"
 
@@ -149,7 +149,7 @@ TXP::Hitcapsule_group_set::~Hitcapsule_group_set()
 }
 
 void TXP::Hitcapsule_group_set::replace_and_reregister(Hitcapsule_group_set const& other,
-                                                       BT::UUID response_uuid)
+                                                       entt::entity response_entity)
 {
     auto& overlap_solver{ BT::service_finder::find_service<Hitcapsule_group_overlap_solver>() };
 
@@ -165,8 +165,8 @@ void TXP::Hitcapsule_group_set::replace_and_reregister(Hitcapsule_group_set cons
     m_is_registered_in_overlap_solver = overlap_solver.add_group_set(*this);
     assert(m_is_registered_in_overlap_solver);
 
-    m_resp_entity_uuid = response_uuid;
-    assert(!m_resp_entity_uuid.is_nil());
+    m_resp_entity = response_entity;
+    assert(m_resp_entity != entt::null);
 }
 
 void TXP::Hitcapsule_group_set::unregister_from_overlap_solver()
@@ -200,9 +200,9 @@ std::vector<TXP::Hitcapsule_group>& TXP::Hitcapsule_group_set::get_hitcapsule_gr
     return m_hitcapsule_grps;
 }
 
-BT::UUID TXP::Hitcapsule_group_set::get_resp_entity_uuid() const
+entt::entity TXP::Hitcapsule_group_set::get_resp_entity() const
 {
-    return m_resp_entity_uuid;
+    return m_resp_entity;
 }
 
 void TXP::Hitcapsule_group_set::emplace_debug_render_repr() const
@@ -351,8 +351,8 @@ TXP::Overlap_result_set TXP::Hitcapsule_group_overlap_solver::update_overlaps()
 
         if (found_hurt_overlap)
         {   // Report that A hurt B!
-            result.give_rece_hurt_pairs.emplace_back(grp_set_ptr_a->get_resp_entity_uuid(),
-                                                     grp_set_ptr_b->get_resp_entity_uuid(),
+            result.give_rece_hurt_pairs.emplace_back(grp_set_ptr_a->get_resp_entity(),
+                                                     grp_set_ptr_b->get_resp_entity(),
                                                      *hurt_info);
         }
     }
