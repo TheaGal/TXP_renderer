@@ -324,6 +324,13 @@ std::pair<VkPipelineLayout, VkPipeline> Shader::build_compute_pipeline(
                                               out_thread_group_sizes.depth);
 
     if (out_thread_group_sizes.width * out_thread_group_sizes.height *
+            out_thread_group_sizes.depth <
+        64)
+        throw std::runtime_error(
+            "Inefficiency in thread group size due to AMD having large wavefront size "
+            "(subgroupSize = 64)");
+
+    if (out_thread_group_sizes.width * out_thread_group_sizes.height *
             out_thread_group_sizes.depth >
         256)
         throw std::runtime_error(
