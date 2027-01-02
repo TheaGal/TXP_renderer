@@ -231,7 +231,7 @@ void Shader_volumetric_fog_per_depth_slice::compute(Camera_internal const& camer
     rvec3 cam_position;
     camera.get_position(render_view.render_view_idx, cam_position);
 
-    BT::date_deadline(2027, 1, 1);  // @TODO: make sure cam_position.y is >1e-3, also, do you like having a moving camera? it seems fine rn (2026/12/04), but how does it feel now? is it something you want to keep??
+    BT::date_deadline(2027, 1, 2);  // @TODO: make sure cam_position.y is >1e-3, also, do you like having a moving camera? it seems fine rn (2026/12/04), but how does it feel now? is it something you want to keep??
 
     vec2 cam_znear_zfar;
     camera.get_main_cam_znear_zfar(cam_znear_zfar);

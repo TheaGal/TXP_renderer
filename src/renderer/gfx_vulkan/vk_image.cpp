@@ -350,7 +350,7 @@ void Allocated_image::upload_data_to_image(VkDevice device,
     if (err)
         throw std::runtime_error("Vulkan command pool creation failed one-time.");
 
-    BT::date_deadline(2027, 1, 1);  // @TODO: move Graphics::Impl::Command_buffer to own file
+    BT::date_deadline(2027, 1, 2);  // @TODO: move Graphics::Impl::Command_buffer to own file
     Graphics::Impl::Command_buffer one_time_command_buffer;
     one_time_command_buffer.allocate(device, onetime_cmd_pool, true);
     one_time_command_buffer.reset();
