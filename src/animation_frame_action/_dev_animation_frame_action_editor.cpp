@@ -93,7 +93,7 @@ void TXP::system::_dev_animation_frame_action_editor(entt::registry& reg)
                 // Configure anim frame action data.
                 eds.working_model_animator->configure_anim_frame_action_controls(
                     eds.working_afa_ctrls_copy,
-                    entt::null,  // dummy
+                    entt::entity{ 0 },  // dummy
                     // { { .queue_name = "_dev_afa_editor_master", .default_is_watching = true } });  @THEA: Idk if it should be like this or not.
                     {});
 

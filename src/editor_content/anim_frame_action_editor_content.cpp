@@ -279,7 +279,7 @@ void TXP::editor_content::anim_frame_action_editor_content(bool enter,
                         .hitcapsule_group_set.replace_and_reregister(
                             anim_frame_action::s_editor_state.working_afa_ctrls_copy->data
                                 .hitcapsule_group_set_template,
-                            entt::null);  // dummy
+                            entt::entity{ 0 });  // dummy
 
                     // Discard changes by loading the same timeline again.
                     s_load_selected_timeline = true;
